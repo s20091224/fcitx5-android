@@ -9,6 +9,7 @@ import android.annotation.SuppressLint
 import android.content.res.Configuration
 import android.graphics.Point
 import android.os.Build
+import android.view.MotionEvent
 import android.view.View
 import android.view.WindowInsets
 import android.view.inputmethod.EditorInfo
@@ -35,6 +36,8 @@ import org.fcitx.fcitx5.android.input.keyboard.CommonKeyActionListener
 import org.fcitx.fcitx5.android.input.keyboard.KeyboardHeightPercentBase.DisplayMetrics
 import org.fcitx.fcitx5.android.input.keyboard.KeyboardHeightPercentBase.RealSize
 import org.fcitx.fcitx5.android.input.keyboard.KeyboardWindow
+import org.fcitx.fcitx5.android.input.keyboard.TamamaHandOverlayView
+import org.fcitx.fcitx5.android.input.keyboard.TamamaPeekBackdropView
 import org.fcitx.fcitx5.android.input.picker.emojiPicker
 import org.fcitx.fcitx5.android.input.picker.emoticonPicker
 import org.fcitx.fcitx5.android.input.picker.symbolPicker
@@ -79,6 +82,9 @@ class InputView(
     private val customBackground = imageView {
         scaleType = ImageView.ScaleType.CENTER_CROP
     }
+
+    private val tamamaPeekBackdrop = TamamaPeekBackdropView(context)
+    private val tamamaHandOverlay = TamamaHandOverlayView(context)
 
     private val placeholderOnClickListener = OnClickListener { }
 
@@ -233,6 +239,12 @@ class InputView(
                 centerVertically()
                 centerHorizontally()
             })
+            add(tamamaPeekBackdrop, lParams(0, 0) {
+                topOfParent()
+                bottomOfParent()
+                startOfParent()
+                endOfParent()
+            })
             add(kawaiiBar.view, lParams(matchParent, dp(KawaiiBarComponent.HEIGHT)) {
                 topOfParent()
                 centerHorizontally()
@@ -259,6 +271,12 @@ class InputView(
                 endToStartOf(rightPaddingSpace)
                 bottomOfParent()
             })
+            add(tamamaHandOverlay, lParams(0, 0) {
+                topOfParent()
+                bottomOfParent()
+                startOfParent()
+                endOfParent()
+            })
         }
 
         updateKeyboardSize()
@@ -278,6 +296,17 @@ class InputView(
 
         keyboardPrefs.registerOnChangeListener(onKeyboardSizeChangeListener)
         advancedPrefs.registerOnChangeListener(onKeyboardSizeChangeListener)
+    }
+
+    override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+        if (ev.actionMasked == MotionEvent.ACTION_DOWN && ev.y >= keyboardView.y) {
+            tamamaPeekBackdrop.onKeyTap()
+            val localEv = MotionEvent.obtain(ev)
+            localEv.offsetLocation(-keyboardView.x, -keyboardView.y)
+            tamamaHandOverlay.onKeyTap(localEv)
+            localEv.recycle()
+        }
+        return super.dispatchTouchEvent(ev)
     }
 
     private fun updateKeyboardSize() {
