@@ -286,7 +286,7 @@ object TamamaLiquidGlassStyler {
         }
 
         val ripple = RippleDrawable(
-            ColorStateList.valueOf(0x82FFFFFF),
+            ColorStateList.valueOf(0x82FFFFFF.toInt()),
             glassBase,
             rippleMask
         )
