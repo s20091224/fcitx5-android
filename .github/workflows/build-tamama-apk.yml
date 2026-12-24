@@ -35,5 +35,5 @@ jobs:
         with:
           name: tamama-fcitx5-apks
           path: |
-            app/build/outputs/apk/debug/*.apk
-            plugin/rime/build/outputs/apk/debug/*.apk
+            app/build/outputs/apk/**/*.apk
+            plugin/rime/build/outputs/apk/**/*.apk
