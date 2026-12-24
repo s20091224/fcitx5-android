@@ -298,11 +298,11 @@ class InputView(
         advancedPrefs.registerOnChangeListener(onKeyboardSizeChangeListener)
     }
 
-    override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
         if (ev.actionMasked == MotionEvent.ACTION_DOWN && ev.y >= keyboardView.y) {
-            tamamaPeekBackdrop.onKeyTap()
             val localEv = MotionEvent.obtain(ev)
             localEv.offsetLocation(-keyboardView.x, -keyboardView.y)
+            tamamaPeekBackdrop.onKeyTap(localEv.x < keyboardView.width / 2f)
             tamamaHandOverlay.onKeyTap(localEv)
             localEv.recycle()
         }
