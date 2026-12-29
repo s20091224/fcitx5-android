@@ -7,6 +7,7 @@ package org.fcitx.fcitx5.android.input
 
 import android.annotation.SuppressLint
 import android.content.res.Configuration
+import android.graphics.Color
 import android.graphics.Point
 import android.os.Build
 import android.view.MotionEvent
@@ -37,6 +38,7 @@ import org.fcitx.fcitx5.android.input.keyboard.KeyboardHeightPercentBase.Display
 import org.fcitx.fcitx5.android.input.keyboard.KeyboardHeightPercentBase.RealSize
 import org.fcitx.fcitx5.android.input.keyboard.KeyboardWindow
 import org.fcitx.fcitx5.android.input.keyboard.TamamaHandOverlayView
+import org.fcitx.fcitx5.android.input.keyboard.TamamaLiquidGlassStyler
 import org.fcitx.fcitx5.android.input.keyboard.TamamaPeekBackdropView
 import org.fcitx.fcitx5.android.input.picker.emojiPicker
 import org.fcitx.fcitx5.android.input.picker.emoticonPicker
@@ -85,10 +87,10 @@ class InputView(
 
     private val tamamaPeekBackdrop = TamamaPeekBackdropView(context)
     private val tamamaHandOverlay = TamamaHandOverlayView(context)
+    private var isRimeActive = false
 
     private val placeholderOnClickListener = OnClickListener { }
 
-    // use clickable view as padding, so MotionEvent can be split to padding view and keyboard view
     private val leftPaddingSpace = view(::View) {
         setOnClickListener(placeholderOnClickListener)
     }
@@ -96,8 +98,6 @@ class InputView(
         setOnClickListener(placeholderOnClickListener)
     }
     private val bottomPaddingSpace = view(::View) {
-        // height as keyboardBottomPadding
-        // bottomMargin as WindowInsets (Navigation Bar) offset
         setOnClickListener(placeholderOnClickListener)
     }
 
@@ -137,7 +137,6 @@ class InputView(
     }
 
     private val keyboardPrefs = AppPrefs.getInstance().keyboard
-
     private val focusChangeResetKeyboard by keyboardPrefs.focusChangeResetKeyboard
 
     private val keyboardHeightPercent = keyboardPrefs.keyboardHeightPercent
@@ -178,8 +177,13 @@ class InputView(
                 Configuration.ORIENTATION_LANDSCAPE -> keyboardHeightPercentLandscape
                 else -> keyboardHeightPercent
             }.getValue()
-            Timber.d("keyboardHeightPx get(): baseType=${baseType}, base=${base}, percent=${percent}")
-            return base * percent / 100
+            val rawHeight = base * percent / 100
+            // 偵測 Fold 8 展開內螢幕（闊螢幕比例），將高度上限收斂到 33% 避免過高
+            val isUnfolded = resources.configuration.smallestScreenWidthDp >= 580 ||
+                resources.displayMetrics.widthPixels >= resources.displayMetrics.heightPixels * 0.78f
+            val finalHeight = if (isUnfolded) minOf(rawHeight, (base * 0.33f).toInt()) else rawHeight
+            Timber.d("keyboardHeightPx get(): raw=${rawHeight}, final=${finalHeight}, unfolded=${isUnfolded}")
+            return finalHeight
         }
 
     private val keyboardSidePaddingPx: Int
@@ -210,30 +214,32 @@ class InputView(
     val keyboardView: View
 
     init {
-        // MUST call before any operation
         setupScope()
 
-        // restore punctuation mapping in case of InputView recreation
         fcitx.launchOnReady {
             punctuation.updatePunctuationMapping(it.statusAreaActionsCached)
         }
 
-        // make sure KeyboardWindow's view has been created before it receives any broadcast
         windowManager.addEssentialWindow(keyboardWindow, createView = true)
         windowManager.addEssentialWindow(symbolPicker)
         windowManager.addEssentialWindow(emojiPicker)
         windowManager.addEssentialWindow(emoticonPicker)
-        // show KeyboardWindow by default
         windowManager.attachWindow(KeyboardWindow)
 
-        broadcaster.onImeUpdate(fcitx.runImmediately { inputMethodEntryCached })
+        val currentIme = fcitx.runImmediately { inputMethodEntryCached }
+        isRimeActive = currentIme.uniqueName.contains("rime", ignoreCase = true)
+        broadcaster.onImeUpdate(currentIme)
 
         customBackground.imageDrawable = theme.backgroundDrawable(keyBorder)
+        customBackground.visibility = GONE
+
+        kawaiiBar.view.setBackgroundColor(Color.argb(60, 16, 22, 40))
+        windowManager.view.setBackgroundColor(Color.TRANSPARENT)
+        windowManager.view.viewTreeObserver.addOnGlobalLayoutListener {
+            TamamaLiquidGlassStyler.styleContainer(windowManager.view, isRimeActive)
+        }
 
         keyboardView = constraintLayout {
-            // allow MotionEvent to be delivered to keyboard while pressing on padding views.
-            // although it should be default for apps targeting Honeycomb (3.0, API 11) and higher,
-            // but it's not the case on some devices ... just set it here
             isMotionEventSplittingEnabled = true
             add(customBackground, lParams {
                 centerVertically()
@@ -262,9 +268,6 @@ class InputView(
             add(windowManager.view, lParams {
                 below(kawaiiBar.view)
                 above(bottomPaddingSpace)
-                /**
-                 * set start and end constrain in [updateKeyboardSize]
-                 */
             })
             add(bottomPaddingSpace, lParams {
                 startToEndOf(leftPaddingSpace)
@@ -298,7 +301,7 @@ class InputView(
         advancedPrefs.registerOnChangeListener(onKeyboardSizeChangeListener)
     }
 
-override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+    override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
         if (ev.actionMasked == MotionEvent.ACTION_DOWN && ev.y >= keyboardView.y) {
             val localEv = MotionEvent.obtain(ev)
             localEv.offsetLocation(-keyboardView.x, -keyboardView.y)
@@ -318,7 +321,6 @@ override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
         }
         val sidePadding = keyboardSidePaddingPx
         if (sidePadding == 0) {
-            // hide side padding space views when unnecessary
             leftPaddingSpace.visibility = GONE
             rightPaddingSpace.visibility = GONE
             windowManager.view.updateLayoutParams<LayoutParams> {
@@ -354,9 +356,6 @@ override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
         return insets
     }
 
-    /**
-     * called when [InputView] is about to show, or restart
-     */
     fun startInput(info: EditorInfo, capFlags: CapabilityFlags, restarting: Boolean = false) {
         broadcaster.onStartInput(info, capFlags)
         returnKeyDrawable.updateDrawableOnEditorInfo(info)
@@ -392,7 +391,11 @@ override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
                 broadcaster.onInputPanelUpdate(it.data)
             }
             is FcitxEvent.IMChangeEvent -> {
+                isRimeActive = it.data.uniqueName.contains("rime", ignoreCase = true)
                 broadcaster.onImeUpdate(it.data)
+                windowManager.view.post {
+                    TamamaLiquidGlassStyler.styleContainer(windowManager.view, isRimeActive)
+                }
             }
             is FcitxEvent.StatusAreaEvent -> {
                 punctuation.updatePunctuationMapping(it.data.actions)
@@ -414,7 +417,6 @@ override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
     override fun onDetachedFromWindow() {
         advancedPrefs.unregisterOnChangeListener(onKeyboardSizeChangeListener)
         keyboardPrefs.unregisterOnChangeListener(onKeyboardSizeChangeListener)
-        // clear DynamicScope, implies that InputView should not be attached again after detached.
         scope.clear()
         super.onDetachedFromWindow()
     }
