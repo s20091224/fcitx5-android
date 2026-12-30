@@ -28,7 +28,7 @@ import kotlin.math.atan2
 import kotlin.math.roundToInt
 
 /**
- * 參考 Samsung 香港速成設計嘅液態玻璃快捷列：
+ * 參考 Samsung 香港速成設計嘅液態玻璃快捷列（內螢幕 Tamama 藍／外螢幕 Keroro 綠）：
  * - 左：`速成 ⇄ EN` 一鍵切換
  * - 中：常用標點（，。？！、（） ：）
  * - 右：一鍵 Google 語音（🎤）
@@ -47,21 +47,21 @@ class TamamaUtilityBarView(
         orientation = HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
         val hPad = (6 * density).roundToInt()
-        val vPad = (3 * density).roundToInt()
+        val vPad = (2 * density).roundToInt()
         setPadding(hPad, vPad, hPad, vPad)
         setBackgroundColor(Color.argb(46, 12, 18, 38))
 
         toggleBtn = TextView(context).apply {
             text = "EN"
             setTextColor(Color.WHITE)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f)
             gravity = Gravity.CENTER
             includeFontPadding = false
-            minWidth = (46 * density).roundToInt()
-            val px = (9 * density).roundToInt()
-            val py = (4 * density).roundToInt()
+            minWidth = (44 * density).roundToInt()
+            val px = (8 * density).roundToInt()
+            val py = (2 * density).roundToInt()
             setPadding(px, py, px, py)
-            background = createPillDrawable(accent = true)
+            background = createPillDrawable(accent = true, greenAccent = false)
             setOnClickListener { onToggleIme() }
         }
         addView(
@@ -83,14 +83,14 @@ class TamamaUtilityBarView(
             val chip = TextView(context).apply {
                 text = sym
                 setTextColor(Color.WHITE)
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f)
                 gravity = Gravity.CENTER
                 includeFontPadding = false
-                minWidth = (30 * density).roundToInt()
-                val px = (6 * density).roundToInt()
-                val py = (2 * density).roundToInt()
+                minWidth = (29 * density).roundToInt()
+                val px = (5 * density).roundToInt()
+                val py = (1 * density).roundToInt()
                 setPadding(px, py, px, py)
-                background = createPillDrawable(accent = false)
+                background = createPillDrawable(accent = false, greenAccent = false)
                 setOnClickListener { onInsertText(sym) }
             }
             punctRow.addView(
@@ -105,13 +105,13 @@ class TamamaUtilityBarView(
 
         val voiceBtn = TextView(context).apply {
             text = "🎤"
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
             gravity = Gravity.CENTER
             includeFontPadding = false
-            val px = (8 * density).roundToInt()
-            val py = (3 * density).roundToInt()
+            val px = (7 * density).roundToInt()
+            val py = (1 * density).roundToInt()
             setPadding(px, py, px, py)
-            background = createPillDrawable(accent = false)
+            background = createPillDrawable(accent = false, greenAccent = false)
             setOnClickListener { onVoiceClick() }
         }
         addView(
@@ -126,19 +126,29 @@ class TamamaUtilityBarView(
         toggleBtn.text = if (isRimeActive) "速成" else "EN"
     }
 
-    private fun createPillDrawable(accent: Boolean): RippleDrawable {
-        val radius = 9f * density
+    fun setDisplayMode(unfolded: Boolean) {
+        toggleBtn.background = createPillDrawable(accent = true, greenAccent = !unfolded)
+    }
+
+    private fun createPillDrawable(accent: Boolean, greenAccent: Boolean): RippleDrawable {
+        val radius = 8.5f * density
         val strokePx = (1f * density).roundToInt().coerceAtLeast(1)
         val base = GradientDrawable().apply {
             cornerRadius = radius
             setColor(
-                if (accent) Color.argb(95, 118, 158, 255)
-                else Color.argb(48, 255, 255, 255)
+                when {
+                    accent && greenAccent -> Color.argb(110, 98, 178, 86)
+                    accent -> Color.argb(95, 118, 158, 255)
+                    else -> Color.argb(48, 255, 255, 255)
+                }
             )
             setStroke(
                 strokePx,
-                if (accent) Color.argb(180, 210, 228, 255)
-                else Color.argb(115, 255, 255, 255)
+                when {
+                    accent && greenAccent -> Color.argb(190, 212, 245, 200)
+                    accent -> Color.argb(180, 210, 228, 255)
+                    else -> Color.argb(115, 255, 255, 255)
+                }
             )
         }
         val mask = GradientDrawable().apply {
@@ -154,13 +164,16 @@ class TamamaUtilityBarView(
 }
 
 /**
- * 雙手獨立控制（置於玻璃按鍵背後，9:16 纖細 Q 版超長手臂防穿崩）：
+ * 雙手獨立控制（置於玻璃按鍵背後）：
+ * - 內螢幕（unfolded）：Tamama 9:16 纖細 Q 版超長手臂
+ * - 外螢幕（folded）：Keroro 1:1 小巧可愛 Q 版綠手
  */
 class TamamaHandOverlayView(context: Context) : FrameLayout(context) {
 
     private val leftHand = createHandView(R.drawable.tamama_hand_left)
     private val rightHand = createHandView(R.drawable.tamama_hand_right)
 
+    private var isUnfoldedMode = true
     private var handHeightPx = (340 * context.resources.displayMetrics.density).roundToInt()
     private var handWidthPx = (handHeightPx * 9f / 16f).roundToInt()
     private var lastUsedLeft = false
@@ -183,26 +196,48 @@ class TamamaHandOverlayView(context: Context) : FrameLayout(context) {
 
     private fun createHandView(resId: Int): ImageView = ImageView(context).apply {
         setImageResource(resId)
-        scaleType = ImageView.ScaleType.FIT_XY
+        scaleType = ImageView.ScaleType.FIT_CENTER
         alpha = 0f
+    }
+
+    fun setDisplayMode(unfolded: Boolean) {
+        if (isUnfoldedMode == unfolded) return
+        isUnfoldedMode = unfolded
+        if (unfolded) {
+            leftHand.setImageResource(R.drawable.tamama_hand_left)
+            rightHand.setImageResource(R.drawable.tamama_hand_right)
+        } else {
+            leftHand.setImageResource(R.drawable.keroro_hand_left)
+            rightHand.setImageResource(R.drawable.keroro_hand_right)
+        }
+        updateHandMetrics(width, height)
     }
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         super.onSizeChanged(w, h, oldw, oldh)
-        if (h > 0) {
-            // 9:16 超長手臂（鍵盤高度 1.45 倍），細螢幕伸到頂排都唔會露底邊穿崩
-            val targetH = (h * 1.45f).roundToInt()
-            val targetW = (targetH * 9f / 16f).roundToInt()
-            if (targetH != handHeightPx) {
-                handHeightPx = targetH
-                handWidthPx = targetW
-                listOf(leftHand, rightHand).forEach { view ->
-                    view.layoutParams = (view.layoutParams as LayoutParams).apply {
-                        width = handWidthPx
-                        height = handHeightPx
-                    }
-                    view.y = h.toFloat()
+        updateHandMetrics(w, h)
+    }
+
+    private fun updateHandMetrics(w: Int, h: Int) {
+        if (h <= 0) return
+        val targetH: Int
+        val targetW: Int
+        if (isUnfoldedMode) {
+            targetH = (h * 1.45f).roundToInt()
+            targetW = (targetH * 9f / 16f).roundToInt()
+        } else {
+            targetH = (h * 0.56f).roundToInt()
+            targetW = targetH
+        }
+        if (targetH != handHeightPx || targetW != handWidthPx) {
+            handHeightPx = targetH
+            handWidthPx = targetW
+            listOf(leftHand, rightHand).forEach { view ->
+                view.layoutParams = (view.layoutParams as LayoutParams).apply {
+                    width = handWidthPx
+                    height = handHeightPx
                 }
+                view.y = h.toFloat()
             }
         }
     }
@@ -222,28 +257,28 @@ class TamamaHandOverlayView(context: Context) : FrameLayout(context) {
         handler.removeCallbacks(hideRunnable)
         hand.animate().cancel()
 
-        // Q 版單指指尖位於圖片頂部約 14% 位置
+        val tipRatio = if (isUnfoldedMode) 0.14f else 0.22f
         val targetX = (ev.x - handWidthPx * 0.50f).coerceIn(
-            -handWidthPx * 0.25f,
-            width - handWidthPx * 0.75f
+            -handWidthPx * 0.20f,
+            width - handWidthPx * 0.80f
         )
-        val targetY = ev.y - handHeightPx * 0.14f
+        val targetY = ev.y - handHeightPx * tipRatio
 
         val shoulderX = if (useLeft) width * 0.24f else width * 0.76f
-        val shoulderY = height * 1.25f
+        val shoulderY = height * (if (isUnfoldedMode) 1.25f else 1.05f)
         val angle = (Math.toDegrees(
             atan2((ev.x - shoulderX).toDouble(), (shoulderY - ev.y).coerceAtLeast(80f).toDouble())
-        ).toFloat() * 0.60f).coerceIn(-26f, 26f)
+        ).toFloat() * 0.55f).coerceIn(-24f, 24f)
 
         hand.pivotX = handWidthPx * 0.5f
         hand.pivotY = handHeightPx.toFloat()
 
         if (hand.alpha < 0.2f) {
             hand.x = shoulderX - handWidthPx * 0.5f
-            hand.y = height.toFloat()
+            hand.y = if (isUnfoldedMode) height.toFloat() else (targetY + handHeightPx * 0.30f)
             hand.rotation = angle * 0.5f
-            hand.scaleX = 0.92f
-            hand.scaleY = 0.92f
+            hand.scaleX = if (isUnfoldedMode) 0.92f else 0.78f
+            hand.scaleY = if (isUnfoldedMode) 0.92f else 0.78f
         }
 
         hand.animate()
@@ -257,7 +292,7 @@ class TamamaHandOverlayView(context: Context) : FrameLayout(context) {
             .setInterpolator(reachInterpolator)
             .start()
 
-        handler.postDelayed(hideRunnable, 360L)
+        handler.postDelayed(hideRunnable, 340L)
     }
 
     private fun retractHand(hand: ImageView, isLeft: Boolean) {
@@ -267,10 +302,10 @@ class TamamaHandOverlayView(context: Context) : FrameLayout(context) {
             .x(shoulderX - handWidthPx * 0.5f)
             .y(height.toFloat())
             .rotation(0f)
-            .scaleX(0.92f)
-            .scaleY(0.92f)
+            .scaleX(0.86f)
+            .scaleY(0.86f)
             .alpha(0f)
-            .setDuration(260L)
+            .setDuration(240L)
             .setInterpolator(retractInterpolator)
             .start()
     }
@@ -283,9 +318,11 @@ class TamamaHandOverlayView(context: Context) : FrameLayout(context) {
 }
 
 /**
- * 背景層：柔和毛玻璃星空底圖 ＋ 特大特寫探頭 Tamama
+ * 背景層：毛玻璃背景 ＋ 特大特寫探頭（內螢幕 Tamama ／ 外螢幕 Keroro）
  */
 class TamamaPeekBackdropView(context: Context) : FrameLayout(context) {
+
+    private var isUnfoldedMode = true
 
     private val bgView = ImageView(context).apply {
         setImageResource(R.drawable.tamama_bg)
@@ -333,6 +370,20 @@ class TamamaPeekBackdropView(context: Context) : FrameLayout(context) {
         peekFace.translationY = faceHeightPx * 0.50f
     }
 
+    fun setDisplayMode(unfolded: Boolean) {
+        if (isUnfoldedMode == unfolded) return
+        isUnfoldedMode = unfolded
+        if (unfolded) {
+            bgView.setImageResource(R.drawable.tamama_bg)
+            tintScrim.setBackgroundColor(Color.argb(58, 12, 18, 38))
+            peekFace.setImageResource(R.drawable.tamama_peek_face)
+        } else {
+            bgView.setImageResource(R.drawable.keroro_bg)
+            tintScrim.setBackgroundColor(Color.argb(52, 22, 34, 24))
+            peekFace.setImageResource(R.drawable.keroro_peek_face)
+        }
+    }
+
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         super.onSizeChanged(w, h, oldw, oldh)
         if (h > 0) {
@@ -377,7 +428,7 @@ class TamamaPeekBackdropView(context: Context) : FrameLayout(context) {
 }
 
 /**
- * iOS Liquid Glass 液態玻璃鍵帽 ＋ 速成字根（配合 Samsung HK：Z 為「通」）＋ 空白鍵隱藏輸入法名
+ * iOS Liquid Glass 液態玻璃鍵帽 ＋ 速成字根（配合 Samsung HK：Z 為「通」）＋ 徹底清走空白鍵灰條
  */
 object TamamaLiquidGlassStyler {
 
@@ -409,6 +460,7 @@ object TamamaLiquidGlassStyler {
             }
             if (isSpace) {
                 lastSpaceKeyView = view
+                clearChildBackgrounds(view, clearAll = true)
                 hideSpaceLabels(view)
             } else {
                 updateKeyLabels(view, showCangjie)
