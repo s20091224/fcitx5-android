@@ -15,7 +15,6 @@ import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
-import android.view.animation.AccelerateInterpolator
 import android.view.animation.DecelerateInterpolator
 import android.view.animation.OvershootInterpolator
 import android.widget.FrameLayout
@@ -26,28 +25,33 @@ import kotlin.math.atan2
 import kotlin.math.roundToInt
 
 /**
- * 頂層長手臂左右手：真正由鍵盤最底邊向上伸出撳掣，再縮回底邊
+ * 雙手獨立控制（置於玻璃按鍵背後）：
+ * - 左右手可同時出現（例如連打「竹」+「戈」時雙手齊出）
+ * - 自動依據按鍵位置計算由膊頭伸出嘅角度，指尖精準對齊按鍵背後
  */
 class TamamaHandOverlayView(context: Context) : FrameLayout(context) {
 
-    private val leftPool = List(3) { createHandView(R.drawable.tamama_hand_left) }
-    private val rightPool = List(3) { createHandView(R.drawable.tamama_hand_right) }
-    private var leftIdx = 0
-    private var rightIdx = 0
+    private val leftHand = createHandView(R.drawable.tamama_hand_left)
+    private val rightHand = createHandView(R.drawable.tamama_hand_right)
 
-    private var handHeightPx = (280 * context.resources.displayMetrics.density).roundToInt()
+    private var handHeightPx = (260 * context.resources.displayMetrics.density).roundToInt()
     private var handWidthPx = (handHeightPx * 2f / 3f).roundToInt()
-    private val reachInterpolator = DecelerateInterpolator(1.7f)
-    private val retractInterpolator = AccelerateInterpolator(1.4f)
+    private var lastUsedLeft = false
+
+    private val reachInterpolator = OvershootInterpolator(1.35f)
+    private val retractInterpolator = DecelerateInterpolator(1.4f)
+    private val handler = Handler(Looper.getMainLooper())
+
+    private val hideLeftRunnable = Runnable { retractHand(leftHand, isLeft = true) }
+    private val hideRightRunnable = Runnable { retractHand(rightHand, isLeft = false) }
 
     init {
         isClickable = false
         isFocusable = false
         clipChildren = true
         clipToPadding = true
-        (leftPool + rightPool).forEach {
-            addView(it, LayoutParams(handWidthPx, handHeightPx))
-        }
+        addView(leftHand, LayoutParams(handWidthPx, handHeightPx))
+        addView(rightHand, LayoutParams(handWidthPx, handHeightPx))
     }
 
     private fun createHandView(resId: Int): ImageView = ImageView(context).apply {
@@ -59,17 +63,17 @@ class TamamaHandOverlayView(context: Context) : FrameLayout(context) {
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         super.onSizeChanged(w, h, oldw, oldh)
         if (h > 0) {
-            // 手臂總長度比鍵盤高少少（1.18x），就算伸去最頂一排都依然連住鍵盤底邊唔會斷臂
-            val targetH = (h * 1.18f).roundToInt()
+            val targetH = (h * 1.15f).roundToInt()
             val targetW = (targetH * 2f / 3f).roundToInt()
             if (targetH != handHeightPx) {
                 handHeightPx = targetH
                 handWidthPx = targetW
-                (leftPool + rightPool).forEach { view ->
+                listOf(leftHand, rightHand).forEach { view ->
                     view.layoutParams = (view.layoutParams as LayoutParams).apply {
                         width = handWidthPx
                         height = handHeightPx
                     }
+                    view.y = h.toFloat()
                 }
             }
         }
@@ -77,59 +81,78 @@ class TamamaHandOverlayView(context: Context) : FrameLayout(context) {
 
     fun onKeyTap(ev: MotionEvent) {
         if (width == 0 || height == 0) return
-        val isLeft = ev.x < width / 2f
-        val hand = if (isLeft) {
-            leftPool[leftIdx++ % leftPool.size]
-        } else {
-            rightPool[rightIdx++ % rightPool.size]
-        }
 
+        // 左區出左手、右區出右手；中間區自動交替令雙手一齊出動
+        val useLeft = when {
+            ev.x < width * 0.43f -> true
+            ev.x > width * 0.57f -> false
+            else -> !lastUsedLeft
+        }
+        lastUsedLeft = useLeft
+
+        val hand = if (useLeft) leftHand else rightHand
+        val hideRunnable = if (useLeft) hideLeftRunnable else hideRightRunnable
+        handler.removeCallbacks(hideRunnable)
         hand.animate().cancel()
 
-        // 食指尖約喺圖片頂部 20% 位置，精準對齊手指撳落嘅按鍵
+        // 單指指尖約喺圖片頂部 18% 位置，精準貼落撳緊嗰粒按鍵背後
         val targetX = (ev.x - handWidthPx * 0.50f).coerceIn(
-            -handWidthPx * 0.25f,
-            width - handWidthPx * 0.75f
+            -handWidthPx * 0.20f,
+            width - handWidthPx * 0.80f
         )
-        val targetY = ev.y - handHeightPx * 0.20f
+        val targetY = ev.y - handHeightPx * 0.18f
 
-        // 起始位置完全喺鍵盤底邊之下，由下而上伸出
-        val anchorX = if (isLeft) width * 0.25f else width * 0.75f
-        val startX = targetX + (anchorX - ev.x) * 0.25f
-        val startY = height.toFloat()
-
-        val dx = ev.x - anchorX
-        val dy = (height - ev.y).coerceAtLeast(60f)
-        val angle = (Math.toDegrees(atan2(dx.toDouble(), dy.toDouble())).toFloat() * 0.35f)
-            .coerceIn(-18f, 18f)
+        // 依左右膊頭錨點計算自然伸手角度
+        val shoulderX = if (useLeft) width * 0.24f else width * 0.76f
+        val shoulderY = height * 1.18f
+        val angle = (Math.toDegrees(
+            atan2((ev.x - shoulderX).toDouble(), (shoulderY - ev.y).coerceAtLeast(80f).toDouble())
+        ).toFloat() * 0.65f).coerceIn(-28f, 28f)
 
         hand.pivotX = handWidthPx * 0.5f
         hand.pivotY = handHeightPx.toFloat()
-        hand.x = startX
-        hand.y = startY
-        hand.rotation = angle
-        hand.alpha = 0.96f
-        hand.scaleX = 0.95f
-        hand.scaleY = 0.95f
+
+        if (hand.alpha < 0.2f) {
+            hand.x = shoulderX - handWidthPx * 0.5f
+            hand.y = height.toFloat()
+            hand.rotation = angle * 0.5f
+            hand.scaleX = 0.90f
+            hand.scaleY = 0.90f
+        }
 
         hand.animate()
             .x(targetX)
             .y(targetY)
-            .scaleX(1.0f)
-            .scaleY(1.0f)
-            .setDuration(85L)
+            .rotation(angle)
+            .alpha(0.95f)
+            .scaleX(1.06f)
+            .scaleY(1.02f)
+            .setDuration(105L)
             .setInterpolator(reachInterpolator)
-            .withEndAction {
-                hand.animate()
-                    .x(startX)
-                    .y(startY)
-                    .alpha(0f)
-                    .setStartDelay(65L)
-                    .setDuration(175L)
-                    .setInterpolator(retractInterpolator)
-                    .start()
-            }
             .start()
+
+        handler.postDelayed(hideRunnable, 360L)
+    }
+
+    private fun retractHand(hand: ImageView, isLeft: Boolean) {
+        val shoulderX = if (isLeft) width * 0.24f else width * 0.76f
+        hand.animate().cancel()
+        hand.animate()
+            .x(shoulderX - handWidthPx * 0.5f)
+            .y(height.toFloat())
+            .rotation(0f)
+            .scaleX(0.90f)
+            .scaleY(0.90f)
+            .alpha(0f)
+            .setDuration(260L)
+            .setInterpolator(retractInterpolator)
+            .start()
+    }
+
+    override fun onDetachedFromWindow() {
+        handler.removeCallbacks(hideLeftRunnable)
+        handler.removeCallbacks(hideRightRunnable)
+        super.onDetachedFromWindow()
     }
 }
 
@@ -187,7 +210,6 @@ class TamamaPeekBackdropView(context: Context) : FrameLayout(context) {
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         super.onSizeChanged(w, h, oldw, oldh)
         if (h > 0) {
-            // 特大比例：佔鍵盤高度 92%，平時露帽同額頭，打字成個大頭探出嚟
             val targetH = (h * 0.92f).roundToInt()
             val targetW = (targetH * 4f / 3f).roundToInt().coerceAtMost((w * 0.85f).roundToInt())
             if (targetH != faceHeightPx || targetW != faceWidthPx) {
@@ -229,10 +251,11 @@ class TamamaPeekBackdropView(context: Context) : FrameLayout(context) {
 }
 
 /**
- * iOS Liquid Glass 液態玻璃鍵帽 ＋ 速成字根顯示工具
+ * iOS Liquid Glass 液態玻璃鍵帽 ＋ 速成字根顯示 ＋ 空白鍵隱藏輸入法名
  */
 object TamamaLiquidGlassStyler {
 
+    var lastSpaceKeyView: View? = null
     private const val TAG_GLASS = 0x7A1A0001
     private const val TAG_ORIG_LETTER = 0x7A1A0002
 
@@ -252,21 +275,18 @@ object TamamaLiquidGlassStyler {
 
     private fun applyRecursive(view: View, density: Float, showCangjie: Boolean) {
         if (isKeyView(view)) {
+            val isSpace = isSpaceKey(view)
             if (view.getTag(TAG_GLASS) != true) {
                 view.background = createGlassKeyDrawable(density)
                 view.setTag(TAG_GLASS, true)
-                // 清走 Fcitx5 按鍵內部原本嘅實色底層（包括灰色空白鍵），令 Liquid Glass 透出嚟
-                if (view is ViewGroup) {
-                    for (i in 0 until view.childCount) {
-                        val child = view.getChildAt(i)
-                        if (child.javaClass == View::class.java) {
-                            child.background = null
-                            child.setBackgroundColor(Color.TRANSPARENT)
-                        }
-                    }
-                }
+                clearChildBackgrounds(view, clearAll = isSpace)
             }
-            updateKeyLabels(view, showCangjie)
+            if (isSpace) {
+                lastSpaceKeyView = view
+                hideSpaceLabels(view)
+            } else {
+                updateKeyLabels(view, showCangjie)
+            }
             return
         }
         if (view is ViewGroup) {
@@ -274,6 +294,58 @@ object TamamaLiquidGlassStyler {
                 applyRecursive(view.getChildAt(i), density, showCangjie)
             }
         }
+    }
+
+    private fun clearChildBackgrounds(view: View, clearAll: Boolean) {
+        if (view !is ViewGroup) return
+        for (i in 0 until view.childCount) {
+            val child = view.getChildAt(i)
+            if (clearAll || child.javaClass == View::class.java) {
+                child.background = null
+                child.setBackgroundColor(Color.TRANSPARENT)
+            }
+            if (clearAll && child is ViewGroup) {
+                clearChildBackgrounds(child, clearAll = true)
+            }
+        }
+    }
+
+    private fun hideSpaceLabels(view: View) {
+        if (view is TextView) {
+            view.visibility = View.INVISIBLE
+            return
+        }
+        if (view is ViewGroup) {
+            for (i in 0 until view.childCount) {
+                hideSpaceLabels(view.getChildAt(i))
+            }
+        }
+    }
+
+    private fun isSpaceKey(view: View): Boolean {
+        var cls: Class<*>? = view.javaClass
+        while (cls != null && cls != View::class.java) {
+            if (cls.simpleName.contains("Space", ignoreCase = true)) return true
+            cls = cls.superclass
+        }
+        return containsImeLabel(view)
+    }
+
+    private fun containsImeLabel(view: View): Boolean {
+        if (view is TextView) {
+            val t = view.text?.toString() ?: ""
+            if (t.contains("Rime", ignoreCase = true) ||
+                t.contains("English", ignoreCase = true) ||
+                t.contains("速成") || t.contains("Quick", ignoreCase = true)
+            ) {
+                return true
+            }
+        } else if (view is ViewGroup) {
+            for (i in 0 until view.childCount) {
+                if (containsImeLabel(view.getChildAt(i))) return true
+            }
+        }
+        return false
     }
 
     private fun updateKeyLabels(view: View, showCangjie: Boolean) {
@@ -296,7 +368,7 @@ object TamamaLiquidGlassStyler {
                     view.text = target
                 }
                 view.setTextColor(Color.WHITE)
-                view.setShadowLayer(3f, 0f, 1.5f, Color.argb(160, 0, 0, 0))
+                view.setShadowLayer(3f, 0f, 1.5f, Color.argb(170, 0, 0, 0))
             }
             return
         }
@@ -324,12 +396,12 @@ object TamamaLiquidGlassStyler {
         val glassBase = GradientDrawable(
             GradientDrawable.Orientation.TOP_BOTTOM,
             intArrayOf(
-                Color.argb(72, 255, 255, 255),
-                Color.argb(30, 220, 232, 255)
+                Color.argb(68, 255, 255, 255),
+                Color.argb(26, 220, 232, 255)
             )
         ).apply {
             cornerRadius = radius
-            setStroke(strokePx, Color.argb(150, 255, 255, 255))
+            setStroke(strokePx, Color.argb(155, 255, 255, 255))
         }
 
         val rippleMask = GradientDrawable().apply {
