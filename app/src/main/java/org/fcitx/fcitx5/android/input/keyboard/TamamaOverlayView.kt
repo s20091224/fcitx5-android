@@ -1,11 +1,182 @@
+package org.fcitx.fcitx5.android.input.keyboard
+
+import android.content.Context
+import android.content.res.ColorStateList
+import android.graphics.Color
+import android.graphics.RenderEffect
+import android.graphics.Shader
+import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.InsetDrawable
+import android.graphics.drawable.RippleDrawable
+import android.os.Build
+import android.os.Handler
+import android.os.Looper
+import android.util.TypedValue
+import android.view.Gravity
+import android.view.MotionEvent
+import android.view.View
+import android.view.ViewGroup
+import android.view.animation.DecelerateInterpolator
+import android.view.animation.OvershootInterpolator
+import android.widget.FrameLayout
+import android.widget.HorizontalScrollView
+import android.widget.ImageView
+import android.widget.LinearLayout
+import android.widget.TextView
+import org.fcitx.fcitx5.android.R
+import kotlin.math.atan2
+import kotlin.math.roundToInt
+
+/**
+ * 參考 Samsung 香港速成設計嘅液態玻璃快捷列（內螢幕 Tamama 藍／外螢幕 Keroro 綠）：
+ * - 左：`速成 ⇄ EN` 一鍵切換
+ * - 中：常用標點（，。？！、（） ：）
+ * - 右：一鍵 Google 語音（🎤）
+ */
+class TamamaUtilityBarView(
+    context: Context,
+    private val onToggleIme: () -> Unit,
+    private val onInsertText: (String) -> Unit,
+    private val onVoiceClick: () -> Unit
+) : LinearLayout(context) {
+
+    private val density = context.resources.displayMetrics.density
+    private val toggleBtn: TextView
+
+    init {
+        orientation = HORIZONTAL
+        gravity = Gravity.CENTER_VERTICAL
+        val hPad = (6 * density).roundToInt()
+        val vPad = (2 * density).roundToInt()
+        setPadding(hPad, vPad, hPad, vPad)
+        setBackgroundColor(Color.argb(46, 12, 18, 38))
+
+        toggleBtn = TextView(context).apply {
+            text = "EN"
+            setTextColor(Color.WHITE)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f)
+            gravity = Gravity.CENTER
+            includeFontPadding = false
+            minWidth = (44 * density).roundToInt()
+            val px = (8 * density).roundToInt()
+            val py = (2 * density).roundToInt()
+            setPadding(px, py, px, py)
+            background = createPillDrawable(accent = true, greenAccent = false)
+            setOnClickListener { onToggleIme() }
+        }
+        addView(
+            toggleBtn,
+            LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.MATCH_PARENT).apply {
+                marginEnd = (5 * density).roundToInt()
+            }
+        )
+
+        val scroll = HorizontalScrollView(context).apply {
+            isHorizontalScrollBarEnabled = false
+        }
+        val punctRow = LinearLayout(context).apply {
+            orientation = HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        val symbols = listOf("，", "。", "？", "！", "、", "（", "）", "：")
+        symbols.forEach { sym ->
+            val chip = TextView(context).apply {
+                text = sym
+                setTextColor(Color.WHITE)
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f)
+                gravity = Gravity.CENTER
+                includeFontPadding = false
+                minWidth = (29 * density).roundToInt()
+                val px = (5 * density).roundToInt()
+                val py = (1 * density).roundToInt()
+                setPadding(px, py, px, py)
+                background = createPillDrawable(accent = false, greenAccent = false)
+                setOnClickListener { onInsertText(sym) }
+            }
+            punctRow.addView(
+                chip,
+                LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.MATCH_PARENT).apply {
+                    marginEnd = (4 * density).roundToInt()
+                }
+            )
+        }
+        scroll.addView(punctRow)
+        addView(scroll, LayoutParams(0, LayoutParams.MATCH_PARENT, 1f))
+
+        val voiceBtn = TextView(context).apply {
+            text = "🎤"
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
+            gravity = Gravity.CENTER
+            includeFontPadding = false
+            val px = (7 * density).roundToInt()
+            val py = (1 * density).roundToInt()
+            setPadding(px, py, px, py)
+            background = createPillDrawable(accent = false, greenAccent = false)
+            setOnClickListener { onVoiceClick() }
+        }
+        addView(
+            voiceBtn,
+            LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.MATCH_PARENT).apply {
+                marginStart = (5 * density).roundToInt()
+            }
+        )
+    }
+
+    fun updateImeState(isRimeActive: Boolean) {
+        toggleBtn.text = if (isRimeActive) "速成" else "EN"
+    }
+
+    fun setDisplayMode(unfolded: Boolean) {
+        toggleBtn.background = createPillDrawable(accent = true, greenAccent = !unfolded)
+    }
+
+    private fun createPillDrawable(accent: Boolean, greenAccent: Boolean): RippleDrawable {
+        val radius = 8.5f * density
+        val strokePx = (1f * density).roundToInt().coerceAtLeast(1)
+        val base = GradientDrawable().apply {
+            cornerRadius = radius
+            setColor(
+                when {
+                    accent && greenAccent -> Color.argb(110, 98, 178, 86)
+                    accent -> Color.argb(95, 118, 158, 255)
+                    else -> Color.argb(48, 255, 255, 255)
+                }
+            )
+            setStroke(
+                strokePx,
+                when {
+                    accent && greenAccent -> Color.argb(190, 212, 245, 200)
+                    accent -> Color.argb(180, 210, 228, 255)
+                    else -> Color.argb(115, 255, 255, 255)
+                }
+            )
+        }
+        val mask = GradientDrawable().apply {
+            cornerRadius = radius
+            setColor(Color.WHITE)
+        }
+        return RippleDrawable(
+            ColorStateList.valueOf(Color.argb(130, 255, 255, 255)),
+            base,
+            mask
+        )
+    }
+}
+
+/**
+ * 雙手獨立控制（置於玻璃按鍵背後，2:3 輕量拉長可愛版）：
+ * - 內螢幕（unfolded）：Tamama 深藍
+ * - 外螢幕（folded）：Keroro 軍曹綠
+ * - 將旋轉中心（pivot）鎖定喺實際指尖座標，任何角度都 100% 精準撳正粒掣
+ */
 class TamamaHandOverlayView(context: Context) : FrameLayout(context) {
 
     private val leftHand = createHandView(R.drawable.tamama_hand_left)
     private val rightHand = createHandView(R.drawable.tamama_hand_right)
 
     private var isUnfoldedMode = true
-    private var handHeightPx = (340 * context.resources.displayMetrics.density).roundToInt()
-    private var handWidthPx = (handHeightPx * 9f / 16f).roundToInt()
+    private var handHeightPx = (320 * context.resources.displayMetrics.density).roundToInt()
+    private var handWidthPx = (handHeightPx * 2f / 3f).roundToInt()
     private var lastUsedLeft = false
 
     private val reachInterpolator = OvershootInterpolator(1.25f)
@@ -50,9 +221,8 @@ class TamamaHandOverlayView(context: Context) : FrameLayout(context) {
 
     private fun updateHandMetrics(w: Int, h: Int) {
         if (h <= 0) return
-        // 內外螢幕統一用 9:16 超長手臂（鍵盤高度 1.48 倍），絕對唔會過短或露尾端
-        val targetH = (h * 1.48f).roundToInt()
-        val targetW = (targetH * 9f / 16f).roundToInt()
+        val targetH = (h * 1.42f).roundToInt()
+        val targetW = (targetH * 2f / 3f).roundToInt()
         if (targetH != handHeightPx || targetW != handWidthPx) {
             handHeightPx = targetH
             handWidthPx = targetW
@@ -81,22 +251,23 @@ class TamamaHandOverlayView(context: Context) : FrameLayout(context) {
         handler.removeCallbacks(hideRunnable)
         hand.animate().cancel()
 
-        // 關鍵修正：將 pivot 鎖死喺「指尖位置（頂部 10%）」，就算手臂點傾斜，指尖都 100% 準確撳正手指位！
-        val tipYRatio = 0.10f
-        val targetX = ev.x - handWidthPx * 0.50f
+        // 對應 2:3 輕量拉長版左右手嘅實際食指尖座標
+        val tipXRatio = if (useLeft) 0.63f else 0.30f
+        val tipYRatio = if (useLeft) 0.30f else 0.21f
+        val targetX = ev.x - handWidthPx * tipXRatio
         val targetY = ev.y - handHeightPx * tipYRatio
 
         val shoulderX = if (useLeft) width * 0.24f else width * 0.76f
         val shoulderY = height * 1.30f
         val angle = (Math.toDegrees(
             atan2((ev.x - shoulderX).toDouble(), (shoulderY - ev.y).coerceAtLeast(80f).toDouble())
-        ).toFloat() * 0.45f).coerceIn(-18f, 18f)
+        ).toFloat() * 0.40f).coerceIn(-16f, 16f)
 
-        hand.pivotX = handWidthPx * 0.50f
+        hand.pivotX = handWidthPx * tipXRatio
         hand.pivotY = handHeightPx * tipYRatio
 
         if (hand.alpha < 0.2f) {
-            hand.x = shoulderX - handWidthPx * 0.50f
+            hand.x = shoulderX - handWidthPx * tipXRatio
             hand.y = height.toFloat()
             hand.rotation = angle * 0.5f
             hand.scaleX = 0.94f
@@ -119,9 +290,10 @@ class TamamaHandOverlayView(context: Context) : FrameLayout(context) {
 
     private fun retractHand(hand: ImageView, isLeft: Boolean) {
         val shoulderX = if (isLeft) width * 0.24f else width * 0.76f
+        val tipXRatio = if (isLeft) 0.63f else 0.30f
         hand.animate().cancel()
         hand.animate()
-            .x(shoulderX - handWidthPx * 0.50f)
+            .x(shoulderX - handWidthPx * tipXRatio)
             .y(height.toFloat())
             .rotation(0f)
             .scaleX(0.92f)
@@ -136,5 +308,298 @@ class TamamaHandOverlayView(context: Context) : FrameLayout(context) {
         handler.removeCallbacks(hideLeftRunnable)
         handler.removeCallbacks(hideRightRunnable)
         super.onDetachedFromWindow()
+    }
+}
+
+/**
+ * 背景層：毛玻璃背景 ＋ 特大特寫探頭（內螢幕 Tamama ／ 外螢幕 Keroro）
+ */
+class TamamaPeekBackdropView(context: Context) : FrameLayout(context) {
+
+    private var isUnfoldedMode = true
+
+    private val bgView = ImageView(context).apply {
+        setImageResource(R.drawable.tamama_bg)
+        scaleType = ImageView.ScaleType.CENTER_CROP
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            setRenderEffect(RenderEffect.createBlurEffect(16f, 16f, Shader.TileMode.CLAMP))
+        }
+    }
+
+    private val tintScrim = View(context).apply {
+        setBackgroundColor(Color.argb(58, 12, 18, 38))
+    }
+
+    private val peekFace = ImageView(context).apply {
+        setImageResource(R.drawable.tamama_peek_face)
+        scaleType = ImageView.ScaleType.FIT_CENTER
+        alpha = 0.97f
+    }
+
+    private var faceHeightPx = (240 * context.resources.displayMetrics.density).roundToInt()
+    private var faceWidthPx = (faceHeightPx * 4f / 3f).roundToInt()
+    private val bounceInterpolator = OvershootInterpolator(1.8f)
+    private val hideHandler = Handler(Looper.getMainLooper())
+    private val hideRunnable = Runnable {
+        peekFace.animate()
+            .translationY(faceHeightPx * 0.50f)
+            .rotation(0f)
+            .scaleX(1.0f)
+            .scaleY(1.0f)
+            .setDuration(380L)
+            .start()
+    }
+
+    init {
+        isClickable = false
+        isFocusable = false
+        addView(bgView, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
+        addView(tintScrim, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
+        addView(
+            peekFace,
+            LayoutParams(faceWidthPx, faceHeightPx).apply {
+                gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
+            }
+        )
+        peekFace.translationY = faceHeightPx * 0.50f
+    }
+
+    fun setDisplayMode(unfolded: Boolean) {
+        if (isUnfoldedMode == unfolded) return
+        isUnfoldedMode = unfolded
+        if (unfolded) {
+            bgView.setImageResource(R.drawable.tamama_bg)
+            tintScrim.setBackgroundColor(Color.argb(58, 12, 18, 38))
+            peekFace.setImageResource(R.drawable.tamama_peek_face)
+        } else {
+            bgView.setImageResource(R.drawable.keroro_bg)
+            tintScrim.setBackgroundColor(Color.argb(52, 22, 34, 24))
+            peekFace.setImageResource(R.drawable.keroro_peek_face)
+        }
+    }
+
+    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+        super.onSizeChanged(w, h, oldw, oldh)
+        if (h > 0) {
+            val targetH = (h * 0.92f).roundToInt()
+            val targetW = (targetH * 4f / 3f).roundToInt().coerceAtMost((w * 0.85f).roundToInt())
+            if (targetH != faceHeightPx || targetW != faceWidthPx) {
+                faceHeightPx = targetH
+                faceWidthPx = targetW
+                peekFace.layoutParams = (peekFace.layoutParams as LayoutParams).apply {
+                    width = faceWidthPx
+                    height = faceHeightPx
+                }
+                peekFace.pivotX = faceWidthPx * 0.5f
+                peekFace.pivotY = faceHeightPx.toFloat()
+                peekFace.translationY = faceHeightPx * 0.50f
+            }
+        }
+    }
+
+    fun onKeyTap(isLeft: Boolean = true) {
+        hideHandler.removeCallbacks(hideRunnable)
+        peekFace.animate().cancel()
+
+        peekFace.scaleX = 1.05f
+        peekFace.scaleY = 0.95f
+        peekFace.animate()
+            .translationY(faceHeightPx * 0.04f)
+            .rotation(if (isLeft) -6.5f else 6.5f)
+            .scaleX(1.0f)
+            .scaleY(1.0f)
+            .setDuration(130L)
+            .setInterpolator(bounceInterpolator)
+            .start()
+
+        hideHandler.postDelayed(hideRunnable, 1400L)
+    }
+
+    override fun onDetachedFromWindow() {
+        hideHandler.removeCallbacks(hideRunnable)
+        super.onDetachedFromWindow()
+    }
+}
+
+/**
+ * iOS Liquid Glass 液態玻璃鍵帽 ＋ 速成字根防重疊排版 ＋ 徹底清走空白鍵灰條
+ */
+object TamamaLiquidGlassStyler {
+
+    var lastSpaceKeyView: View? = null
+    private const val TAG_GLASS = 0x7A1A0001
+    private const val TAG_ORIG_LETTER = 0x7A1A0002
+
+    private val CANGJIE_MAP = mapOf(
+        "q" to "手", "w" to "田", "e" to "水", "r" to "口", "t" to "廿",
+        "y" to "卜", "u" to "山", "i" to "戈", "o" to "人", "p" to "心",
+        "a" to "日", "s" to "尸", "d" to "木", "f" to "火", "g" to "土",
+        "h" to "竹", "j" to "十", "k" to "大", "l" to "中",
+        "z" to "通", "x" to "難", "c" to "金", "v" to "女", "b" to "月",
+        "n" to "弓", "m" to "一"
+    )
+
+    fun styleContainer(root: View, showCangjie: Boolean) {
+        val density = root.resources.displayMetrics.density
+        applyRecursive(root, density, showCangjie)
+    }
+
+    private fun applyRecursive(view: View, density: Float, showCangjie: Boolean) {
+        if (isKeyView(view)) {
+            val isSpace = isSpaceKey(view)
+            if (view.getTag(TAG_GLASS) != true) {
+                view.background = createGlassKeyDrawable(density)
+                view.setTag(TAG_GLASS, true)
+                clearChildBackgrounds(view, clearAll = isSpace)
+            }
+            if (isSpace) {
+                lastSpaceKeyView = view
+                clearChildBackgrounds(view, clearAll = true)
+                hideSpaceLabels(view)
+            } else {
+                updateKeyLabels(view, showCangjie)
+            }
+            return
+        }
+        if (view is ViewGroup) {
+            for (i in 0 until view.childCount) {
+                applyRecursive(view.getChildAt(i), density, showCangjie)
+            }
+        }
+    }
+
+    private fun clearChildBackgrounds(view: View, clearAll: Boolean) {
+        if (view !is ViewGroup) return
+        for (i in 0 until view.childCount) {
+            val child = view.getChildAt(i)
+            if (clearAll || child.javaClass == View::class.java) {
+                child.background = null
+                child.setBackgroundColor(Color.TRANSPARENT)
+            }
+            if (clearAll && child is ViewGroup) {
+                clearChildBackgrounds(child, clearAll = true)
+            }
+        }
+    }
+
+    private fun hideSpaceLabels(view: View) {
+        if (view is TextView) {
+            view.visibility = View.INVISIBLE
+            return
+        }
+        if (view is ViewGroup) {
+            for (i in 0 until view.childCount) {
+                hideSpaceLabels(view.getChildAt(i))
+            }
+        }
+    }
+
+    private fun isSpaceKey(view: View): Boolean {
+        var cls: Class<*>? = view.javaClass
+        while (cls != null && cls != View::class.java) {
+            if (cls.simpleName.contains("Space", ignoreCase = true)) return true
+            cls = cls.superclass
+        }
+        return containsImeLabel(view)
+    }
+
+    private fun containsImeLabel(view: View): Boolean {
+        if (view is TextView) {
+            val t = view.text?.toString() ?: ""
+            if (t.contains("Rime", ignoreCase = true) ||
+                t.contains("English", ignoreCase = true) ||
+                t.contains("速成") || t.contains("Quick", ignoreCase = true)
+            ) {
+                return true
+            }
+        } else if (view is ViewGroup) {
+            for (i in 0 until view.childCount) {
+                if (containsImeLabel(view.getChildAt(i))) return true
+            }
+        }
+        return false
+    }
+
+    private fun updateKeyLabels(view: View, showCangjie: Boolean) {
+        val density = view.resources.displayMetrics.density
+        if (view is TextView) {
+            val current = view.text?.toString() ?: ""
+            val savedOrig = view.getTag(TAG_ORIG_LETTER) as? String
+            val orig = savedOrig ?: if (current.length == 1 && CANGJIE_MAP.containsKey(current.lowercase())) {
+                view.setTag(TAG_ORIG_LETTER, current)
+                current
+            } else {
+                null
+            }
+            if (orig != null) {
+                val target = if (showCangjie) {
+                    CANGJIE_MAP[orig.lowercase()] ?: orig
+                } else {
+                    orig
+                }
+                if (view.text?.toString() != target) {
+                    view.text = target
+                }
+                if (showCangjie) {
+                    view.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15.5f)
+                    view.translationY = -3.5f * density
+                } else {
+                    view.setTextSize(TypedValue.COMPLEX_UNIT_SP, 18.5f)
+                    view.translationY = 0f
+                }
+                view.setTextColor(Color.WHITE)
+                view.setShadowLayer(3f, 0f, 1.5f, Color.argb(170, 0, 0, 0))
+            } else if (current.length == 1) {
+                view.translationY = if (showCangjie) 3.0f * density else 0f
+                view.alpha = if (showCangjie) 0.70f else 0.90f
+            }
+            return
+        }
+        if (view is ViewGroup) {
+            for (i in 0 until view.childCount) {
+                updateKeyLabels(view.getChildAt(i), showCangjie)
+            }
+        }
+    }
+
+    private fun isKeyView(view: View): Boolean {
+        var cls: Class<*>? = view.javaClass
+        while (cls != null && cls != View::class.java) {
+            val name = cls.simpleName
+            if (name.contains("KeyView") || name.contains("CustomGestureView")) return true
+            cls = cls.superclass
+        }
+        return false
+    }
+
+    private fun createGlassKeyDrawable(density: Float): InsetDrawable {
+        val radius = 11f * density
+        val strokePx = (1.25f * density).roundToInt().coerceAtLeast(1)
+
+        val glassBase = GradientDrawable(
+            GradientDrawable.Orientation.TOP_BOTTOM,
+            intArrayOf(
+                Color.argb(68, 255, 255, 255),
+                Color.argb(26, 220, 232, 255)
+            )
+        ).apply {
+            cornerRadius = radius
+            setStroke(strokePx, Color.argb(155, 255, 255, 255))
+        }
+
+        val rippleMask = GradientDrawable().apply {
+            cornerRadius = radius
+            setColor(Color.WHITE)
+        }
+
+        val ripple = RippleDrawable(
+            ColorStateList.valueOf(Color.argb(145, 255, 255, 255)),
+            glassBase,
+            rippleMask
+        )
+
+        val insetH = (2.5f * density).roundToInt()
+        val insetV = (3.5f * density).roundToInt()
+        return InsetDrawable(ripple, insetH, insetV, insetH, insetV)
     }
 }
