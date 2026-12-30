@@ -14,6 +14,7 @@ import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.view.HapticFeedbackConstants
+import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
 import android.view.WindowInsets
@@ -45,6 +46,7 @@ import org.fcitx.fcitx5.android.input.keyboard.KeyboardWindow
 import org.fcitx.fcitx5.android.input.keyboard.TamamaHandOverlayView
 import org.fcitx.fcitx5.android.input.keyboard.TamamaLiquidGlassStyler
 import org.fcitx.fcitx5.android.input.keyboard.TamamaPeekBackdropView
+import org.fcitx.fcitx5.android.input.keyboard.TamamaUtilityBarView
 import org.fcitx.fcitx5.android.input.picker.emojiPicker
 import org.fcitx.fcitx5.android.input.picker.emoticonPicker
 import org.fcitx.fcitx5.android.input.picker.symbolPicker
@@ -94,6 +96,18 @@ class InputView(
     private val tamamaPeekBackdrop = TamamaPeekBackdropView(context)
     private val tamamaHandOverlay = TamamaHandOverlayView(context)
     private var isRimeActive = false
+
+    private val tamamaUtilityBar = TamamaUtilityBarView(
+        context = context,
+        onToggleIme = { toggleQuickAndEnglish() },
+        onInsertText = { text ->
+            service.currentInputConnection?.commitText(text, 1)
+        },
+        onVoiceClick = {
+            performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+            switchToGoogleVoiceTyping()
+        }
+    )
 
     private val voiceHandler = Handler(Looper.getMainLooper())
     private var spaceDownX = 0f
@@ -193,10 +207,9 @@ class InputView(
                 else -> keyboardHeightPercent
             }.getValue()
             val rawHeight = base * percent / 100
-            // 偵測 Fold 8 展開內螢幕（闊螢幕比例），將高度上限收斂到 33% 避免過高
             val isUnfolded = resources.configuration.smallestScreenWidthDp >= 580 ||
                 resources.displayMetrics.widthPixels >= resources.displayMetrics.heightPixels * 0.78f
-            val finalHeight = if (isUnfolded) minOf(rawHeight, (base * 0.33f).toInt()) else rawHeight
+            val finalHeight = if (isUnfolded) minOf(rawHeight, (base * 0.31f).toInt()) else rawHeight
             Timber.d("keyboardHeightPx get(): raw=${rawHeight}, final=${finalHeight}, unfolded=${isUnfolded}")
             return finalHeight
         }
@@ -243,6 +256,7 @@ class InputView(
 
         val currentIme = fcitx.runImmediately { inputMethodEntryCached }
         isRimeActive = currentIme.uniqueName.contains("rime", ignoreCase = true)
+        tamamaUtilityBar.updateImeState(isRimeActive)
         broadcaster.onImeUpdate(currentIme)
 
         customBackground.imageDrawable = theme.backgroundDrawable(keyBorder)
@@ -266,7 +280,6 @@ class InputView(
                 startOfParent()
                 endOfParent()
             })
-            // 手掌放喺玻璃按鍵背後，先會真正「隔住玻璃」唔遮住文字
             add(tamamaHandOverlay, lParams(0, 0) {
                 topOfParent()
                 bottomOfParent()
@@ -277,18 +290,22 @@ class InputView(
                 topOfParent()
                 centerHorizontally()
             })
-            add(leftPaddingSpace, lParams {
+            add(tamamaUtilityBar, lParams(matchParent, dp(34)) {
                 below(kawaiiBar.view)
+                centerHorizontally()
+            })
+            add(leftPaddingSpace, lParams {
+                below(tamamaUtilityBar)
                 startOfParent()
                 bottomOfParent()
             })
             add(rightPaddingSpace, lParams {
-                below(kawaiiBar.view)
+                below(tamamaUtilityBar)
                 endOfParent()
                 bottomOfParent()
             })
             add(windowManager.view, lParams {
-                below(kawaiiBar.view)
+                below(tamamaUtilityBar)
                 above(bottomPaddingSpace)
             })
             add(bottomPaddingSpace, lParams {
@@ -315,6 +332,25 @@ class InputView(
 
         keyboardPrefs.registerOnChangeListener(onKeyboardSizeChangeListener)
         advancedPrefs.registerOnChangeListener(onKeyboardSizeChangeListener)
+    }
+
+    private fun toggleQuickAndEnglish() {
+        performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+        fcitx.launchOnReady { api ->
+            val toggleMethod = api.javaClass.methods.firstOrNull {
+                (it.name == "toggle" || it.name == "enumerateIme") && it.parameterCount == 0
+            }
+            if (toggleMethod != null) {
+                runCatching { toggleMethod.invoke(api) }
+            } else {
+                service.currentInputConnection?.sendKeyEvent(
+                    KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_SHIFT_LEFT)
+                )
+                service.currentInputConnection?.sendKeyEvent(
+                    KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_SHIFT_LEFT)
+                )
+            }
+        }
     }
 
     private fun isTouchInsideSpace(ev: MotionEvent): Boolean {
@@ -410,6 +446,7 @@ class InputView(
         }
         preedit.ui.root.setPadding(sidePadding, 0, sidePadding, 0)
         kawaiiBar.view.setPadding(sidePadding, 0, sidePadding, 0)
+        tamamaUtilityBar.setPadding(sidePadding + dp(6), dp(3), sidePadding + dp(6), dp(3))
     }
 
     override fun onApplyWindowInsets(insets: WindowInsets): WindowInsets {
@@ -455,6 +492,7 @@ class InputView(
             }
             is FcitxEvent.IMChangeEvent -> {
                 isRimeActive = it.data.uniqueName.contains("rime", ignoreCase = true)
+                tamamaUtilityBar.updateImeState(isRimeActive)
                 broadcaster.onImeUpdate(it.data)
                 windowManager.view.post {
                     TamamaLiquidGlassStyler.styleContainer(windowManager.view, isRimeActive)
