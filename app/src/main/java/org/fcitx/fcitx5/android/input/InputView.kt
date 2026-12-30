@@ -6,15 +6,20 @@
 package org.fcitx.fcitx5.android.input
 
 import android.annotation.SuppressLint
+import android.content.Context
 import android.content.res.Configuration
 import android.graphics.Color
 import android.graphics.Point
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
+import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
 import android.view.View
 import android.view.WindowInsets
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InlineSuggestionsResponse
+import android.view.inputmethod.InputMethodManager
 import android.widget.ImageView
 import androidx.annotation.Keep
 import androidx.annotation.RequiresApi
@@ -71,6 +76,7 @@ import splitties.views.dsl.core.view
 import splitties.views.dsl.core.wrapContent
 import splitties.views.imageDrawable
 import timber.log.Timber
+import kotlin.math.hypot
 
 @SuppressLint("ViewConstructor")
 class InputView(
@@ -88,6 +94,15 @@ class InputView(
     private val tamamaPeekBackdrop = TamamaPeekBackdropView(context)
     private val tamamaHandOverlay = TamamaHandOverlayView(context)
     private var isRimeActive = false
+
+    private val voiceHandler = Handler(Looper.getMainLooper())
+    private var spaceDownX = 0f
+    private var spaceDownY = 0f
+    private val spaceTouchSlopPx by lazy { 16f * resources.displayMetrics.density }
+    private val switchToVoiceRunnable = Runnable {
+        performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+        switchToGoogleVoiceTyping()
+    }
 
     private val placeholderOnClickListener = OnClickListener { }
 
@@ -251,6 +266,13 @@ class InputView(
                 startOfParent()
                 endOfParent()
             })
+            // 手掌放喺玻璃按鍵背後，先會真正「隔住玻璃」唔遮住文字
+            add(tamamaHandOverlay, lParams(0, 0) {
+                topOfParent()
+                bottomOfParent()
+                startOfParent()
+                endOfParent()
+            })
             add(kawaiiBar.view, lParams(matchParent, dp(KawaiiBarComponent.HEIGHT)) {
                 topOfParent()
                 centerHorizontally()
@@ -274,12 +296,6 @@ class InputView(
                 endToStartOf(rightPaddingSpace)
                 bottomOfParent()
             })
-            add(tamamaHandOverlay, lParams(0, 0) {
-                topOfParent()
-                bottomOfParent()
-                startOfParent()
-                endOfParent()
-            })
         }
 
         updateKeyboardSize()
@@ -301,13 +317,60 @@ class InputView(
         advancedPrefs.registerOnChangeListener(onKeyboardSizeChangeListener)
     }
 
+    private fun isTouchInsideSpace(ev: MotionEvent): Boolean {
+        val space = TamamaLiquidGlassStyler.lastSpaceKeyView ?: return false
+        if (!space.isShown) return false
+        val loc = IntArray(2)
+        space.getLocationOnScreen(loc)
+        val rx = ev.rawX
+        val ry = ev.rawY
+        return rx >= loc[0] && rx <= loc[0] + space.width &&
+            ry >= loc[1] && ry <= loc[1] + space.height
+    }
+
+    private fun switchToGoogleVoiceTyping() {
+        val imm = context.getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
+        val enabled = imm.enabledInputMethodList
+        val voiceIme = enabled.firstOrNull { info ->
+            info.id.contains("google", ignoreCase = true) &&
+                (info.id.contains("voice", ignoreCase = true) ||
+                    info.id.contains("tts", ignoreCase = true) ||
+                    (0 until info.subtypeCount).any { info.getSubtypeAt(it).mode == "voice" })
+        } ?: enabled.firstOrNull { info ->
+            (0 until info.subtypeCount).any { info.getSubtypeAt(it).mode == "voice" }
+        }
+        if (voiceIme != null) {
+            service.switchInputMethod(voiceIme.id)
+        } else {
+            imm.showInputMethodPicker()
+        }
+    }
+
     override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
-        if (ev.actionMasked == MotionEvent.ACTION_DOWN && ev.y >= keyboardView.y) {
-            val localEv = MotionEvent.obtain(ev)
-            localEv.offsetLocation(-keyboardView.x, -keyboardView.y)
-            tamamaPeekBackdrop.onKeyTap(localEv.x < keyboardView.width / 2f)
-            tamamaHandOverlay.onKeyTap(localEv)
-            localEv.recycle()
+        when (ev.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                if (ev.y >= keyboardView.y) {
+                    val localEv = MotionEvent.obtain(ev)
+                    localEv.offsetLocation(-keyboardView.x, -keyboardView.y)
+                    tamamaPeekBackdrop.onKeyTap(localEv.x < keyboardView.width / 2f)
+                    tamamaHandOverlay.onKeyTap(localEv)
+                    localEv.recycle()
+                }
+                if (isTouchInsideSpace(ev)) {
+                    spaceDownX = ev.rawX
+                    spaceDownY = ev.rawY
+                    voiceHandler.removeCallbacks(switchToVoiceRunnable)
+                    voiceHandler.postDelayed(switchToVoiceRunnable, 550L)
+                }
+            }
+            MotionEvent.ACTION_MOVE -> {
+                if (hypot((ev.rawX - spaceDownX).toDouble(), (ev.rawY - spaceDownY).toDouble()) > spaceTouchSlopPx) {
+                    voiceHandler.removeCallbacks(switchToVoiceRunnable)
+                }
+            }
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                voiceHandler.removeCallbacks(switchToVoiceRunnable)
+            }
         }
         return super.dispatchTouchEvent(ev)
     }
@@ -415,6 +478,7 @@ class InputView(
     }
 
     override fun onDetachedFromWindow() {
+        voiceHandler.removeCallbacks(switchToVoiceRunnable)
         advancedPrefs.unregisterOnChangeListener(onKeyboardSizeChangeListener)
         keyboardPrefs.unregisterOnChangeListener(onKeyboardSizeChangeListener)
         scope.clear()
