@@ -11,6 +11,7 @@ import android.graphics.drawable.RippleDrawable
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.util.TypedValue
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
@@ -18,23 +19,149 @@ import android.view.ViewGroup
 import android.view.animation.DecelerateInterpolator
 import android.view.animation.OvershootInterpolator
 import android.widget.FrameLayout
+import android.widget.HorizontalScrollView
 import android.widget.ImageView
+import android.widget.LinearLayout
 import android.widget.TextView
 import org.fcitx.fcitx5.android.R
 import kotlin.math.atan2
 import kotlin.math.roundToInt
 
 /**
- * 雙手獨立控制（置於玻璃按鍵背後）：
- * - 左右手可同時出現（例如連打「竹」+「戈」時雙手齊出）
- * - 自動依據按鍵位置計算由膊頭伸出嘅角度，指尖精準對齊按鍵背後
+ * 參考 Samsung 香港速成設計嘅液態玻璃快捷列：
+ * - 左：`速成 ⇄ EN` 一鍵切換
+ * - 中：常用標點（，。？！、（） ：）
+ * - 右：一鍵 Google 語音（🎤）
+ */
+class TamamaUtilityBarView(
+    context: Context,
+    private val onToggleIme: () -> Unit,
+    private val onInsertText: (String) -> Unit,
+    private val onVoiceClick: () -> Unit
+) : LinearLayout(context) {
+
+    private val density = context.resources.displayMetrics.density
+    private val toggleBtn: TextView
+
+    init {
+        orientation = HORIZONTAL
+        gravity = Gravity.CENTER_VERTICAL
+        val hPad = (6 * density).roundToInt()
+        val vPad = (3 * density).roundToInt()
+        setPadding(hPad, vPad, hPad, vPad)
+        setBackgroundColor(Color.argb(46, 12, 18, 38))
+
+        toggleBtn = TextView(context).apply {
+            text = "EN"
+            setTextColor(Color.WHITE)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+            gravity = Gravity.CENTER
+            includeFontPadding = false
+            minWidth = (46 * density).roundToInt()
+            val px = (9 * density).roundToInt()
+            val py = (4 * density).roundToInt()
+            setPadding(px, py, px, py)
+            background = createPillDrawable(accent = true)
+            setOnClickListener { onToggleIme() }
+        }
+        addView(
+            toggleBtn,
+            LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.MATCH_PARENT).apply {
+                marginEnd = (5 * density).roundToInt()
+            }
+        )
+
+        val scroll = HorizontalScrollView(context).apply {
+            isHorizontalScrollBarEnabled = false
+        }
+        val punctRow = LinearLayout(context).apply {
+            orientation = HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        val symbols = listOf("，", "。", "？", "！", "、", "（", "）", "：")
+        symbols.forEach { sym ->
+            val chip = TextView(context).apply {
+                text = sym
+                setTextColor(Color.WHITE)
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+                gravity = Gravity.CENTER
+                includeFontPadding = false
+                minWidth = (30 * density).roundToInt()
+                val px = (6 * density).roundToInt()
+                val py = (2 * density).roundToInt()
+                setPadding(px, py, px, py)
+                background = createPillDrawable(accent = false)
+                setOnClickListener { onInsertText(sym) }
+            }
+            punctRow.addView(
+                chip,
+                LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.MATCH_PARENT).apply {
+                    marginEnd = (4 * density).roundToInt()
+                }
+            )
+        }
+        scroll.addView(punctRow)
+        addView(scroll, LayoutParams(0, LayoutParams.MATCH_PARENT, 1f))
+
+        val voiceBtn = TextView(context).apply {
+            text = "🎤"
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+            gravity = Gravity.CENTER
+            includeFontPadding = false
+            val px = (8 * density).roundToInt()
+            val py = (3 * density).roundToInt()
+            setPadding(px, py, px, py)
+            background = createPillDrawable(accent = false)
+            setOnClickListener { onVoiceClick() }
+        }
+        addView(
+            voiceBtn,
+            LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.MATCH_PARENT).apply {
+                marginStart = (5 * density).roundToInt()
+            }
+        )
+    }
+
+    fun updateImeState(isRimeActive: Boolean) {
+        toggleBtn.text = if (isRimeActive) "速成" else "EN"
+    }
+
+    private fun createPillDrawable(accent: Boolean): RippleDrawable {
+        val radius = 9f * density
+        val strokePx = (1f * density).roundToInt().coerceAtLeast(1)
+        val base = GradientDrawable().apply {
+            cornerRadius = radius
+            setColor(
+                if (accent) Color.argb(95, 118, 158, 255)
+                else Color.argb(48, 255, 255, 255)
+            )
+            setStroke(
+                strokePx,
+                if (accent) Color.argb(180, 210, 228, 255)
+                else Color.argb(115, 255, 255, 255)
+            )
+        }
+        val mask = GradientDrawable().apply {
+            cornerRadius = radius
+            setColor(Color.WHITE)
+        }
+        return RippleDrawable(
+            ColorStateList.valueOf(Color.argb(130, 255, 255, 255)),
+            base,
+            mask
+        )
+    }
+}
+
+/**
+ * 雙手獨立控制（置於玻璃按鍵背後，9:16 纖細 Q 版超長手臂防穿崩）：
  */
 class TamamaHandOverlayView(context: Context) : FrameLayout(context) {
 
     private val leftHand = createHandView(R.drawable.tamama_hand_left)
     private val rightHand = createHandView(R.drawable.tamama_hand_right)
 
-private var handHeightPx = (320 * context.resources.displayMetrics.density).roundToInt()
+    private var handHeightPx = (340 * context.resources.displayMetrics.density).roundToInt()
     private var handWidthPx = (handHeightPx * 9f / 16f).roundToInt()
     private var lastUsedLeft = false
 
@@ -63,8 +190,9 @@ private var handHeightPx = (320 * context.resources.displayMetrics.density).roun
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         super.onSizeChanged(w, h, oldw, oldh)
         if (h > 0) {
-    val targetH = (h * 1.45f).roundToInt()
-    val targetW = (targetH * 9f / 16f).roundToInt()
+            // 9:16 超長手臂（鍵盤高度 1.45 倍），細螢幕伸到頂排都唔會露底邊穿崩
+            val targetH = (h * 1.45f).roundToInt()
+            val targetW = (targetH * 9f / 16f).roundToInt()
             if (targetH != handHeightPx) {
                 handHeightPx = targetH
                 handWidthPx = targetW
@@ -82,7 +210,6 @@ private var handHeightPx = (320 * context.resources.displayMetrics.density).roun
     fun onKeyTap(ev: MotionEvent) {
         if (width == 0 || height == 0) return
 
-        // 左區出左手、右區出右手；中間區自動交替令雙手一齊出動
         val useLeft = when {
             ev.x < width * 0.43f -> true
             ev.x > width * 0.57f -> false
@@ -95,19 +222,18 @@ private var handHeightPx = (320 * context.resources.displayMetrics.density).roun
         handler.removeCallbacks(hideRunnable)
         hand.animate().cancel()
 
-        // 單指指尖約喺圖片頂部 18% 位置，精準貼落撳緊嗰粒按鍵背後
+        // Q 版單指指尖位於圖片頂部約 14% 位置
         val targetX = (ev.x - handWidthPx * 0.50f).coerceIn(
-            -handWidthPx * 0.20f,
-            width - handWidthPx * 0.80f
+            -handWidthPx * 0.25f,
+            width - handWidthPx * 0.75f
         )
         val targetY = ev.y - handHeightPx * 0.14f
 
-        // 依左右膊頭錨點計算自然伸手角度
         val shoulderX = if (useLeft) width * 0.24f else width * 0.76f
-        val shoulderY = height * 1.18f
+        val shoulderY = height * 1.25f
         val angle = (Math.toDegrees(
             atan2((ev.x - shoulderX).toDouble(), (shoulderY - ev.y).coerceAtLeast(80f).toDouble())
-        ).toFloat() * 0.65f).coerceIn(-28f, 28f)
+        ).toFloat() * 0.60f).coerceIn(-26f, 26f)
 
         hand.pivotX = handWidthPx * 0.5f
         hand.pivotY = handHeightPx.toFloat()
@@ -116,8 +242,8 @@ private var handHeightPx = (320 * context.resources.displayMetrics.density).roun
             hand.x = shoulderX - handWidthPx * 0.5f
             hand.y = height.toFloat()
             hand.rotation = angle * 0.5f
-            hand.scaleX = 0.90f
-            hand.scaleY = 0.90f
+            hand.scaleX = 0.92f
+            hand.scaleY = 0.92f
         }
 
         hand.animate()
@@ -125,8 +251,8 @@ private var handHeightPx = (320 * context.resources.displayMetrics.density).roun
             .y(targetY)
             .rotation(angle)
             .alpha(0.95f)
-            .scaleX(1.06f)
-            .scaleY(1.02f)
+            .scaleX(1.03f)
+            .scaleY(1.0f)
             .setDuration(105L)
             .setInterpolator(reachInterpolator)
             .start()
@@ -141,8 +267,8 @@ private var handHeightPx = (320 * context.resources.displayMetrics.density).roun
             .x(shoulderX - handWidthPx * 0.5f)
             .y(height.toFloat())
             .rotation(0f)
-            .scaleX(0.90f)
-            .scaleY(0.90f)
+            .scaleX(0.92f)
+            .scaleY(0.92f)
             .alpha(0f)
             .setDuration(260L)
             .setInterpolator(retractInterpolator)
@@ -251,7 +377,7 @@ class TamamaPeekBackdropView(context: Context) : FrameLayout(context) {
 }
 
 /**
- * iOS Liquid Glass 液態玻璃鍵帽 ＋ 速成字根顯示 ＋ 空白鍵隱藏輸入法名
+ * iOS Liquid Glass 液態玻璃鍵帽 ＋ 速成字根（配合 Samsung HK：Z 為「通」）＋ 空白鍵隱藏輸入法名
  */
 object TamamaLiquidGlassStyler {
 
@@ -264,7 +390,7 @@ object TamamaLiquidGlassStyler {
         "y" to "卜", "u" to "山", "i" to "戈", "o" to "人", "p" to "心",
         "a" to "日", "s" to "尸", "d" to "木", "f" to "火", "g" to "土",
         "h" to "竹", "j" to "十", "k" to "大", "l" to "中",
-        "z" to "重", "x" to "難", "c" to "金", "v" to "女", "b" to "月",
+        "z" to "通", "x" to "難", "c" to "金", "v" to "女", "b" to "月",
         "n" to "弓", "m" to "一"
     )
 
