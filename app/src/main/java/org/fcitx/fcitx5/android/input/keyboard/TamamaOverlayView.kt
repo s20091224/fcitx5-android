@@ -34,8 +34,8 @@ class TamamaHandOverlayView(context: Context) : FrameLayout(context) {
     private val leftHand = createHandView(R.drawable.tamama_hand_left)
     private val rightHand = createHandView(R.drawable.tamama_hand_right)
 
-    private var handHeightPx = (260 * context.resources.displayMetrics.density).roundToInt()
-    private var handWidthPx = (handHeightPx * 2f / 3f).roundToInt()
+private var handHeightPx = (320 * context.resources.displayMetrics.density).roundToInt()
+    private var handWidthPx = (handHeightPx * 9f / 16f).roundToInt()
     private var lastUsedLeft = false
 
     private val reachInterpolator = OvershootInterpolator(1.35f)
@@ -63,8 +63,8 @@ class TamamaHandOverlayView(context: Context) : FrameLayout(context) {
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         super.onSizeChanged(w, h, oldw, oldh)
         if (h > 0) {
-            val targetH = (h * 1.15f).roundToInt()
-            val targetW = (targetH * 2f / 3f).roundToInt()
+    val targetH = (h * 1.45f).roundToInt()
+    val targetW = (targetH * 9f / 16f).roundToInt()
             if (targetH != handHeightPx) {
                 handHeightPx = targetH
                 handWidthPx = targetW
@@ -100,7 +100,7 @@ class TamamaHandOverlayView(context: Context) : FrameLayout(context) {
             -handWidthPx * 0.20f,
             width - handWidthPx * 0.80f
         )
-        val targetY = ev.y - handHeightPx * 0.18f
+        val targetY = ev.y - handHeightPx * 0.14f
 
         // 依左右膊頭錨點計算自然伸手角度
         val shoulderX = if (useLeft) width * 0.24f else width * 0.76f
