@@ -209,7 +209,18 @@ class InputView(
             val rawHeight = base * percent / 100
             val isUnfolded = resources.configuration.smallestScreenWidthDp >= 580 ||
                 resources.displayMetrics.widthPixels >= resources.displayMetrics.heightPixels * 0.78f
-            val finalHeight = if (isUnfolded) minOf(rawHeight, (base * 0.31f).toInt()) else rawHeight
+
+            // 自動切換內螢幕（Tamama）／外螢幕（Keroro）雙主題
+            tamamaPeekBackdrop.setDisplayMode(isUnfolded)
+            tamamaHandOverlay.setDisplayMode(isUnfolded)
+            tamamaUtilityBar.setDisplayMode(isUnfolded)
+
+            // 收斂高度對齊 Samsung 原版鍵盤
+            val finalHeight = if (isUnfolded) {
+                minOf(rawHeight, (base * 0.295f).toInt())
+            } else {
+                minOf(rawHeight, (base * 0.245f).toInt())
+            }
             Timber.d("keyboardHeightPx get(): raw=${rawHeight}, final=${finalHeight}, unfolded=${isUnfolded}")
             return finalHeight
         }
@@ -290,7 +301,7 @@ class InputView(
                 topOfParent()
                 centerHorizontally()
             })
-            add(tamamaUtilityBar, lParams(matchParent, dp(34)) {
+            add(tamamaUtilityBar, lParams(matchParent, dp(28)) {
                 below(kawaiiBar.view)
                 centerHorizontally()
             })
@@ -446,7 +457,7 @@ class InputView(
         }
         preedit.ui.root.setPadding(sidePadding, 0, sidePadding, 0)
         kawaiiBar.view.setPadding(sidePadding, 0, sidePadding, 0)
-        tamamaUtilityBar.setPadding(sidePadding + dp(6), dp(3), sidePadding + dp(6), dp(3))
+        tamamaUtilityBar.setPadding(sidePadding + dp(6), dp(2), sidePadding + dp(6), dp(2))
     }
 
     override fun onApplyWindowInsets(insets: WindowInsets): WindowInsets {
