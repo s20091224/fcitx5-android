@@ -221,8 +221,16 @@ class TamamaHandOverlayView(context: Context) : FrameLayout(context) {
 
     private fun updateHandMetrics(w: Int, h: Int) {
         if (h <= 0) return
-        val targetH = (h * 1.42f).roundToInt()
-        val targetW = (targetH * 2f / 3f).roundToInt()
+        val targetH: Int
+        val targetW: Int
+        if (isUnfoldedMode) {
+            targetH = (h * 1.42f).roundToInt()
+            targetW = (targetH * 2f / 3f).roundToInt()
+        } else {
+            // 外螢幕 Keroro 手部輕微收窄顯瘦，比例更協調
+            targetH = (h * 1.34f).roundToInt()
+            targetW = (targetH * 0.55f).roundToInt()
+        }
         if (targetH != handHeightPx || targetW != handWidthPx) {
             handHeightPx = targetH
             handWidthPx = targetW
