@@ -49,7 +49,7 @@ class TamamaUtilityBarView(
         val hPad = (6 * density).roundToInt()
         val vPad = (2 * density).roundToInt()
         setPadding(hPad, vPad, hPad, vPad)
-        setBackgroundColor(Color.argb(46, 12, 18, 38))
+        setBackgroundColor(Color.argb(56, 12, 18, 38))
 
         toggleBtn = TextView(context).apply {
             text = "EN"
@@ -137,17 +137,17 @@ class TamamaUtilityBarView(
             cornerRadius = radius
             setColor(
                 when {
-                    accent && greenAccent -> Color.argb(110, 98, 178, 86)
-                    accent -> Color.argb(95, 118, 158, 255)
-                    else -> Color.argb(48, 255, 255, 255)
+                    accent && greenAccent -> Color.argb(120, 88, 165, 78)
+                    accent -> Color.argb(100, 112, 152, 250)
+                    else -> Color.argb(44, 255, 255, 255)
                 }
             )
             setStroke(
                 strokePx,
                 when {
-                    accent && greenAccent -> Color.argb(190, 212, 245, 200)
-                    accent -> Color.argb(180, 210, 228, 255)
-                    else -> Color.argb(115, 255, 255, 255)
+                    accent && greenAccent -> Color.argb(185, 212, 245, 200)
+                    accent -> Color.argb(175, 210, 228, 255)
+                    else -> Color.argb(110, 255, 255, 255)
                 }
             )
         }
@@ -164,10 +164,7 @@ class TamamaUtilityBarView(
 }
 
 /**
- * 雙手獨立控制（置於玻璃按鍵背後，2:3 輕量拉長可愛版）：
- * - 內螢幕（unfolded）：Tamama 深藍
- * - 外螢幕（folded）：Keroro 軍曹綠
- * - 將旋轉中心（pivot）鎖定喺實際指尖座標，任何角度都 100% 精準撳正粒掣
+ * 雙手獨立控制（置於玻璃按鍵背後，2:3 輕量拉長版，外螢幕 Keroro 輕微改瘦）：
  */
 class TamamaHandOverlayView(context: Context) : FrameLayout(context) {
 
@@ -227,7 +224,7 @@ class TamamaHandOverlayView(context: Context) : FrameLayout(context) {
             targetH = (h * 1.42f).roundToInt()
             targetW = (targetH * 2f / 3f).roundToInt()
         } else {
-            // 外螢幕 Keroro 手部輕微收窄顯瘦，比例更協調
+            // 外螢幕 Keroro 手部輕微改瘦，整體更協調可愛
             targetH = (h * 1.34f).roundToInt()
             targetW = (targetH * 0.55f).roundToInt()
         }
@@ -259,7 +256,6 @@ class TamamaHandOverlayView(context: Context) : FrameLayout(context) {
         handler.removeCallbacks(hideRunnable)
         hand.animate().cancel()
 
-        // 對應 2:3 輕量拉長版左右手嘅實際食指尖座標
         val tipXRatio = if (useLeft) 0.63f else 0.30f
         val tipYRatio = if (useLeft) 0.30f else 0.21f
         val targetX = ev.x - handWidthPx * tipXRatio
@@ -320,7 +316,7 @@ class TamamaHandOverlayView(context: Context) : FrameLayout(context) {
 }
 
 /**
- * 背景層：毛玻璃背景 ＋ 特大特寫探頭（內螢幕 Tamama ／ 外螢幕 Keroro）
+ * 背景層：毛玻璃背景 ＋ 防反光暗層 ＋ 特大特寫探頭（內螢幕 Tamama ／ 外螢幕 Keroro）
  */
 class TamamaPeekBackdropView(context: Context) : FrameLayout(context) {
 
@@ -335,13 +331,13 @@ class TamamaPeekBackdropView(context: Context) : FrameLayout(context) {
     }
 
     private val tintScrim = View(context).apply {
-        setBackgroundColor(Color.argb(58, 12, 18, 38))
+        setBackgroundColor(Color.argb(66, 12, 18, 38))
     }
 
     private val peekFace = ImageView(context).apply {
         setImageResource(R.drawable.tamama_peek_face)
         scaleType = ImageView.ScaleType.FIT_CENTER
-        alpha = 0.97f
+        alpha = 0.96f
     }
 
     private var faceHeightPx = (240 * context.resources.displayMetrics.density).roundToInt()
@@ -377,11 +373,12 @@ class TamamaPeekBackdropView(context: Context) : FrameLayout(context) {
         isUnfoldedMode = unfolded
         if (unfolded) {
             bgView.setImageResource(R.drawable.tamama_bg)
-            tintScrim.setBackgroundColor(Color.argb(58, 12, 18, 38))
+            tintScrim.setBackgroundColor(Color.argb(66, 12, 18, 38))
             peekFace.setImageResource(R.drawable.tamama_peek_face)
         } else {
             bgView.setImageResource(R.drawable.keroro_bg)
-            tintScrim.setBackgroundColor(Color.argb(52, 22, 34, 24))
+            // 加深外螢幕暗層消除反光，令白字極清
+            tintScrim.setBackgroundColor(Color.argb(104, 16, 26, 18))
             peekFace.setImageResource(R.drawable.keroro_peek_face)
         }
     }
@@ -430,7 +427,7 @@ class TamamaPeekBackdropView(context: Context) : FrameLayout(context) {
 }
 
 /**
- * iOS Liquid Glass 液態玻璃鍵帽 ＋ 速成字根防重疊排版 ＋ 徹底清走空白鍵灰條
+ * 防反光 iOS Liquid Glass 鍵帽 ＋ 主字正中／副符號右上角標準排版 ＋ 徹底清走所有空白鍵灰條
  */
 object TamamaLiquidGlassStyler {
 
@@ -449,12 +446,12 @@ object TamamaLiquidGlassStyler {
 
     fun styleContainer(root: View, showCangjie: Boolean) {
         val density = root.resources.displayMetrics.density
-        applyRecursive(root, density, showCangjie)
+        applyRecursive(root, root.width, density, showCangjie)
     }
 
-    private fun applyRecursive(view: View, density: Float, showCangjie: Boolean) {
+    private fun applyRecursive(view: View, rootWidth: Int, density: Float, showCangjie: Boolean) {
         if (isKeyView(view)) {
-            val isSpace = isSpaceKey(view)
+            val isSpace = isSpaceKey(view, rootWidth)
             if (view.getTag(TAG_GLASS) != true) {
                 view.background = createGlassKeyDrawable(density)
                 view.setTag(TAG_GLASS, true)
@@ -465,13 +462,83 @@ object TamamaLiquidGlassStyler {
                 clearChildBackgrounds(view, clearAll = true)
                 hideSpaceLabels(view)
             } else {
-                updateKeyLabels(view, showCangjie)
+                styleKeyLabels(view, density, showCangjie)
             }
             return
         }
         if (view is ViewGroup) {
             for (i in 0 until view.childCount) {
-                applyRecursive(view.getChildAt(i), density, showCangjie)
+                applyRecursive(view.getChildAt(i), rootWidth, density, showCangjie)
+            }
+        }
+    }
+
+    private fun styleKeyLabels(keyView: View, density: Float, showCangjie: Boolean) {
+        val textViews = mutableListOf<TextView>()
+        collectTextViews(keyView, textViews)
+        if (textViews.isEmpty()) return
+
+        var mainTv: TextView? = null
+        var mainOrig: String? = null
+
+        for (tv in textViews) {
+            val current = tv.text?.toString() ?: ""
+            val savedOrig = tv.getTag(TAG_ORIG_LETTER) as? String
+            val orig = savedOrig ?: if (current.length == 1 && CANGJIE_MAP.containsKey(current.lowercase())) {
+                tv.setTag(TAG_ORIG_LETTER, current)
+                current
+            } else {
+                null
+            }
+            if (orig != null) {
+                mainTv = tv
+                mainOrig = orig
+                break
+            }
+        }
+
+        if (mainTv == null || mainOrig == null) return
+
+        // 1. 主字（速成碼或英文字）正中對齊按鍵中央（對齊標準答案 80062.jpg）
+        val targetText = if (showCangjie) CANGJIE_MAP[mainOrig.lowercase()] ?: mainOrig else mainOrig
+        if (mainTv.text?.toString() != targetText) {
+            mainTv.text = targetText
+        }
+        mainTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, if (showCangjie) 17.5f else 18.5f)
+        mainTv.setTextColor(Color.WHITE)
+        mainTv.setShadowLayer(4f, 0f, 1.5f, Color.argb(220, 0, 0, 0))
+
+        if (keyView.width > 0 && keyView.height > 0 && mainTv.height > 0) {
+            val desiredCenterY = keyView.height * 0.50f
+            val currentCenterY = mainTv.top + mainTv.height * 0.50f
+            mainTv.translationY = desiredCenterY - currentCenterY
+            mainTv.translationX = 0f
+        }
+
+        // 2. 副符號（1-0、@ * + -）自動縮細並移到按鍵右上角，徹底零重疊
+        for (tv in textViews) {
+            if (tv === mainTv) continue
+            tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 9.0f)
+            tv.setTextColor(Color.WHITE)
+            tv.alpha = 0.70f
+            tv.setShadowLayer(2f, 0f, 1f, Color.argb(180, 0, 0, 0))
+            if (keyView.width > 0 && keyView.height > 0 && tv.width > 0 && tv.height > 0) {
+                val targetX = keyView.width - (5.5f * density) - tv.width
+                val targetY = 4.5f * density
+                tv.translationX = targetX - tv.left
+                tv.translationY = targetY - tv.top
+            }
+        }
+    }
+
+    private fun collectTextViews(view: View, out: MutableList<TextView>) {
+        if (view is TextView) {
+            out.add(view)
+            return
+        }
+        if (view is ViewGroup) {
+            for (i in 0 until view.childCount) {
+                collectTextViews(view.getChildAt(i), out)
             }
         }
     }
@@ -502,12 +569,13 @@ object TamamaLiquidGlassStyler {
         }
     }
 
-    private fun isSpaceKey(view: View): Boolean {
+    private fun isSpaceKey(view: View, rootWidth: Int): Boolean {
         var cls: Class<*>? = view.javaClass
         while (cls != null && cls != View::class.java) {
             if (cls.simpleName.contains("Space", ignoreCase = true)) return true
             cls = cls.superclass
         }
+        if (rootWidth > 0 && view.width >= (rootWidth * 0.28f)) return true
         return containsImeLabel(view)
     }
 
@@ -528,42 +596,6 @@ object TamamaLiquidGlassStyler {
         return false
     }
 
-    private fun updateKeyLabels(view: View, showCangjie: Boolean) {
-        if (view is TextView) {
-            val current = view.text?.toString() ?: ""
-            val savedOrig = view.getTag(TAG_ORIG_LETTER) as? String
-            val orig = savedOrig ?: if (current.length == 1 && CANGJIE_MAP.containsKey(current.lowercase())) {
-                view.setTag(TAG_ORIG_LETTER, current)
-                current
-            } else {
-                null
-            }
-            if (orig != null) {
-                val target = if (showCangjie) {
-                    CANGJIE_MAP[orig.lowercase()] ?: orig
-                } else {
-                    orig
-                }
-                if (view.text?.toString() != target) {
-                    view.text = target
-                }
-                view.setTextSize(TypedValue.COMPLEX_UNIT_SP, if (showCangjie) 15.5f else 18.0f)
-                view.translationY = 0f
-                view.setTextColor(Color.WHITE)
-                view.setShadowLayer(3f, 0f, 1.5f, Color.argb(170, 0, 0, 0))
-            } else if (current.length == 1) {
-                view.translationY = 0f
-                view.alpha = if (showCangjie) 0.72f else 0.90f
-            }
-            return
-        }
-        if (view is ViewGroup) {
-            for (i in 0 until view.childCount) {
-                updateKeyLabels(view.getChildAt(i), showCangjie)
-            }
-        }
-    }
-
     private fun isKeyView(view: View): Boolean {
         var cls: Class<*>? = view.javaClass
         while (cls != null && cls != View::class.java) {
@@ -576,17 +608,18 @@ object TamamaLiquidGlassStyler {
 
     private fun createGlassKeyDrawable(density: Float): InsetDrawable {
         val radius = 11f * density
-        val strokePx = (1.25f * density).roundToInt().coerceAtLeast(1)
+        val strokePx = (1.15f * density).roundToInt().coerceAtLeast(1)
 
+        // 減低白光反光，保持玻璃感同時令字體超清晰
         val glassBase = GradientDrawable(
             GradientDrawable.Orientation.TOP_BOTTOM,
             intArrayOf(
-                Color.argb(68, 255, 255, 255),
-                Color.argb(26, 220, 232, 255)
+                Color.argb(44, 255, 255, 255),
+                Color.argb(18, 210, 224, 255)
             )
         ).apply {
             cornerRadius = radius
-            setStroke(strokePx, Color.argb(155, 255, 255, 255))
+            setStroke(strokePx, Color.argb(128, 255, 255, 255))
         }
 
         val rippleMask = GradientDrawable().apply {
@@ -595,7 +628,7 @@ object TamamaLiquidGlassStyler {
         }
 
         val ripple = RippleDrawable(
-            ColorStateList.valueOf(Color.argb(145, 255, 255, 255)),
+            ColorStateList.valueOf(Color.argb(135, 255, 255, 255)),
             glassBase,
             rippleMask
         )
