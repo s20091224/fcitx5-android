@@ -96,6 +96,7 @@ class InputView(
     private val tamamaPeekBackdrop = TamamaPeekBackdropView(context)
     private val tamamaHandOverlay = TamamaHandOverlayView(context)
     private var isRimeActive = false
+    private var wasRimeBeforeVoice = false
 
     private val tamamaUtilityBar = TamamaUtilityBarView(
         context = context,
@@ -104,7 +105,10 @@ class InputView(
             service.currentInputConnection?.commitText(text, 1)
         },
         onVoiceClick = {
-            performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+            performHapticFeedback(
+                HapticFeedbackConstants.KEYBOARD_TAP,
+                HapticFeedbackConstants.FLAG_IGNORE_GLOBAL_SETTING
+            )
             switchToGoogleVoiceTyping()
         }
     )
@@ -114,7 +118,10 @@ class InputView(
     private var spaceDownY = 0f
     private val spaceTouchSlopPx by lazy { 16f * resources.displayMetrics.density }
     private val switchToVoiceRunnable = Runnable {
-        performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+        performHapticFeedback(
+            HapticFeedbackConstants.LONG_PRESS,
+            HapticFeedbackConstants.FLAG_IGNORE_GLOBAL_SETTING
+        )
         switchToGoogleVoiceTyping()
     }
 
@@ -210,12 +217,10 @@ class InputView(
             val isUnfolded = resources.configuration.smallestScreenWidthDp >= 580 ||
                 resources.displayMetrics.widthPixels >= resources.displayMetrics.heightPixels * 0.78f
 
-            // 自動切換內螢幕（Tamama）／外螢幕（Keroro）雙主題
             tamamaPeekBackdrop.setDisplayMode(isUnfolded)
             tamamaHandOverlay.setDisplayMode(isUnfolded)
             tamamaUtilityBar.setDisplayMode(isUnfolded)
 
-            // 收斂高度對齊 Samsung 原版鍵盤
             val finalHeight = if (isUnfolded) {
                 minOf(rawHeight, (base * 0.295f).toInt())
             } else {
@@ -273,7 +278,7 @@ class InputView(
         customBackground.imageDrawable = theme.backgroundDrawable(keyBorder)
         customBackground.visibility = GONE
 
-        kawaiiBar.view.setBackgroundColor(Color.argb(60, 16, 22, 40))
+        kawaiiBar.view.setBackgroundColor(Color.argb(68, 16, 22, 40))
         windowManager.view.setBackgroundColor(Color.TRANSPARENT)
         windowManager.view.viewTreeObserver.addOnGlobalLayoutListener {
             TamamaLiquidGlassStyler.styleContainer(windowManager.view, isRimeActive)
@@ -346,7 +351,10 @@ class InputView(
     }
 
     private fun toggleQuickAndEnglish() {
-        performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+        performHapticFeedback(
+            HapticFeedbackConstants.KEYBOARD_TAP,
+            HapticFeedbackConstants.FLAG_IGNORE_GLOBAL_SETTING
+        )
         fcitx.launchOnReady { api ->
             val toggleMethod = api.javaClass.methods.firstOrNull {
                 (it.name == "toggle" || it.name == "enumerateIme") && it.parameterCount == 0
@@ -376,6 +384,7 @@ class InputView(
     }
 
     private fun switchToGoogleVoiceTyping() {
+        wasRimeBeforeVoice = isRimeActive
         val imm = context.getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
         val enabled = imm.enabledInputMethodList
         val voiceIme = enabled.firstOrNull { info ->
@@ -397,6 +406,10 @@ class InputView(
         when (ev.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 if (ev.y >= keyboardView.y) {
+                    performHapticFeedback(
+                        HapticFeedbackConstants.KEYBOARD_TAP,
+                        HapticFeedbackConstants.FLAG_IGNORE_GLOBAL_SETTING
+                    )
                     val localEv = MotionEvent.obtain(ev)
                     localEv.offsetLocation(-keyboardView.x, -keyboardView.y)
                     tamamaPeekBackdrop.onKeyTap(localEv.x < keyboardView.width / 2f)
@@ -472,6 +485,12 @@ class InputView(
         returnKeyDrawable.updateDrawableOnEditorInfo(info)
         if (focusChangeResetKeyboard || !restarting) {
             windowManager.attachWindow(KeyboardWindow)
+        }
+        if (wasRimeBeforeVoice && !isRimeActive) {
+            wasRimeBeforeVoice = false
+            windowManager.view.postDelayed({ toggleQuickAndEnglish() }, 180L)
+        } else {
+            wasRimeBeforeVoice = false
         }
     }
 
