@@ -529,7 +529,6 @@ object TamamaLiquidGlassStyler {
     }
 
     private fun updateKeyLabels(view: View, showCangjie: Boolean) {
-        val density = view.resources.displayMetrics.density
         if (view is TextView) {
             val current = view.text?.toString() ?: ""
             val savedOrig = view.getTag(TAG_ORIG_LETTER) as? String
@@ -548,18 +547,13 @@ object TamamaLiquidGlassStyler {
                 if (view.text?.toString() != target) {
                     view.text = target
                 }
-                if (showCangjie) {
-                    view.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15.5f)
-                    view.translationY = -3.5f * density
-                } else {
-                    view.setTextSize(TypedValue.COMPLEX_UNIT_SP, 18.5f)
-                    view.translationY = 0f
-                }
+                view.setTextSize(TypedValue.COMPLEX_UNIT_SP, if (showCangjie) 15.5f else 18.0f)
+                view.translationY = 0f
                 view.setTextColor(Color.WHITE)
                 view.setShadowLayer(3f, 0f, 1.5f, Color.argb(170, 0, 0, 0))
             } else if (current.length == 1) {
-                view.translationY = if (showCangjie) 3.0f * density else 0f
-                view.alpha = if (showCangjie) 0.70f else 0.90f
+                view.translationY = 0f
+                view.alpha = if (showCangjie) 0.72f else 0.90f
             }
             return
         }
